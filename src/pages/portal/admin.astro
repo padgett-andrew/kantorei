@@ -1,0 +1,19 @@
+---
+import { requireAdmin } from '../../lib/auth';
+
+const singer = requireAdmin(Astro.locals, ['Section_Leader', 'Admin']);
+if (!singer) {
+  return Astro.redirect(Astro.locals.singer ? '/portal' : '/login');
+}
+
+const requestedTab = Astro.url.searchParams.get('tab');
+if (requestedTab === 'rollcall') {
+  return Astro.redirect('/portal/seating?mode=attendance');
+}
+if (requestedTab === 'roster') {
+  return Astro.redirect('/portal/directory?view=table');
+}
+
+// Redirect all other legacy /portal/admin visits to Roster & Directory
+return Astro.redirect('/portal/directory');
+---

@@ -1,0 +1,229 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif:
+    "Cormorant Garamond", "Playfair Display", Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Deep Minnesota winter slate-navy (harmonized with Advent lantern artwork & copper mark) */
+  --color-navy-950: #0d1826;
+  --color-navy-900: #142438;
+  --color-navy-800: #1f3652;
+
+  /* Official Kantorei burnished copper palette sampled from true brand logo (#b16437) */
+  --color-gold-500: #b16437;
+  --color-gold-400: #cb7b4b;
+  --color-gold-300: #e8b291;
+  --color-copper-600: #955029;
+  --color-copper-500: #b16437;
+  --color-copper-400: #cb7b4b;
+  --color-copper-300: #e8b291;
+  --color-copper-200: #f4cfbb;
+  --color-copper-100: #f9efe8;
+
+  --color-ivory-50: #faf7f2;
+  --color-ivory-100: #f5efe8;
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-ivory-50);
+    color: #18181b;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-editorial {
+    font-family: var(--font-serif);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+}
+
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Brand ambient radial glows & embed sizing (zero inline style attributes) */
+.kantorei-hero-glow {
+  background:
+    radial-gradient(circle at 18% 30%, var(--color-copper-500) 0%, transparent 45%),
+    radial-gradient(circle at 82% 70%, #2a4365 0%, transparent 55%);
+}
+
+.kantorei-banner-glow {
+  background: radial-gradient(circle, #d9822b 0%, transparent 70%);
+}
+
+.kantorei-media-fallback-glow {
+  background:
+    radial-gradient(circle at 30% 25%, var(--color-copper-500) 0%, transparent 55%),
+    radial-gradient(circle at 80% 80%, var(--color-navy-800) 0%, transparent 60%);
+}
+
+.kantorei-ig-embed {
+  margin: 0;
+  min-width: 280px;
+  max-width: 100%;
+  width: 100%;
+}
+
+.kantorei-ig-frame {
+  min-height: 640px;
+  height: 680px;
+}
+
+/* Editorial typography for rendered Google Docs (Handbook, Bylaws, Director's Markings) */
+.handbook-prose h1 {
+  font-family: var(--font-serif);
+  font-size: 2.125rem;
+  font-weight: 600;
+  color: #0d1826;
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+}
+
+.handbook-prose h2 {
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 600;
+  color: #142438;
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid #e7e2da;
+}
+
+.handbook-prose h3 {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #292524;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.handbook-prose p {
+  margin-bottom: 1.05rem;
+  line-height: 1.75;
+  color: #44403c;
+}
+
+.handbook-prose ul,
+.handbook-prose ol {
+  margin-bottom: 1.25rem;
+  padding-left: 1.5rem;
+  color: #44403c;
+}
+
+.handbook-prose ul {
+  list-style-type: disc;
+}
+
+.handbook-prose ol {
+  list-style-type: decimal;
+}
+
+.handbook-prose li {
+  margin-bottom: 0.375rem;
+  line-height: 1.68;
+}
+
+.handbook-prose a {
+  color: #955029;
+  text-decoration: underline;
+  text-decoration-color: rgb(177 100 55 / 45%);
+  text-underline-offset: 3px;
+  font-weight: 500;
+  transition:
+    color 150ms ease,
+    text-decoration-color 150ms ease;
+}
+
+.handbook-prose a:hover {
+  color: #0d1826;
+  text-decoration-color: #0d1826;
+}
+
+.handbook-prose blockquote {
+  border-left: 2px solid #b16437;
+  background-color: #f5efe8;
+  padding: 0.875rem 1.25rem;
+  margin: 1.5rem 0;
+  color: #292524;
+  font-style: italic;
+}
+
+.handbook-prose table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+  font-size: 0.925rem;
+}
+
+.handbook-prose th,
+.handbook-prose td {
+  border: 1px solid #e7e2da;
+  padding: 0.625rem 0.875rem;
+  text-align: left;
+  min-width: 6.5rem;
+}
+
+.handbook-prose th {
+  background-color: #f5efe8;
+  font-weight: 600;
+  color: #142438;
+}
+
+.handbook-prose pre {
+  background-color: #0d1826;
+  color: #faf7f2;
+  padding: 1rem 1.25rem;
+  border-radius: 0.25rem;
+  overflow-x: auto;
+  font-size: 0.85rem;
+  margin: 1.25rem 0;
+}
+
+.handbook-prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.handbook-prose :not(pre) > code {
+  background-color: #f5efe8;
+  color: #142438;
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.1875rem;
+  font-size: 0.875em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

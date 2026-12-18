@@ -1,0 +1,22 @@
+name: Automated Health & Credential Monitor
+
+on:
+  schedule:
+    # Run every Monday at 14:00 UTC (8:00 AM Central Time)
+    - cron: "0 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health-check:
+    name: Production Integration Health Audit
+    if: vars.HEALTH_CHECK_URL != ''
+    uses: padgett-andrew/workflows/.github/workflows/health-monitor.yml@v2
+    with:
+      url: ${{ vars.HEALTH_CHECK_URL }}
+      expected-json-field: status
+      expected-json-values: healthy,ok
+      follow-redirects: true
+      timeout-minutes: 5

@@ -1,0 +1,37 @@
+---
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import SnackBoard from '../../components/portal/SnackBoard';
+import { requireSinger } from '../../lib/auth';
+import { getPortalConfig } from '../../lib/providers/google/sheets-config';
+import { getSchedule } from '../../lib/providers/google/sheets-operations';
+import { getTodayIso } from '../../lib/domain/utils';
+
+const singer = requireSinger(Astro.locals);
+if (!singer) {
+  return Astro.redirect('/login');
+}
+const [config, schedule] = await Promise.all([
+  getPortalConfig(Astro.locals),
+  getSchedule(Astro.locals),
+]);
+
+const today = getTodayIso(config.Calendar_Timezone || 'America/Chicago');
+const snackEvents = schedule.filter((ev) => ev.date >= today);
+---
+
+<PortalLayout title="Sign-Ups & Duties">
+  <header class="mb-8">
+    <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-copper-600">
+      Rehearsal &amp; Concert Volunteer Call
+    </p>
+    <h1 class="mt-2 font-editorial text-4xl font-normal tracking-tight text-navy-950 sm:text-5xl">
+      Sign-Ups &amp; Duties
+    </h1>
+    <p class="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600">
+      Four break snack spots are standard for regular rehearsals (~45 singers), while concert calls coordinate stage setup, strike, box office, and reception. Specific duties or custom slots can be updated directly in the Google Sheet.
+    </p>
+  </header>
+
+  <SnackBoard client:load singer={singer} initialEvents={snackEvents} />
+</PortalLayout>
+

@@ -1,0 +1,90 @@
+import type { APIRoute } from "astro";
+import { z } from "zod";
+import {
+  createDecoyOtpChallengeToken,
+  createOtpChallengeToken,
+  generateSixDigitCode,
+  matchRosterEmail,
+  OTP_CHALLENGE_COOKIE,
+} from "../../../../lib/auth";
+import { sendLoginOtpEmail } from "../../../../lib/providers/email/email-auth-welcome";
+import { getPortalConfig } from "../../../../lib/providers/google/sheets-config";
+import { getRoster } from "../../../../lib/providers/google/sheets-operations";
+import { canAccessPortal } from "../../../../types/portal";
+
+const RequestSchema = z.object({
+  email: z.string().trim().email("Please enter a valid email address."),
+});
+
+export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
+  try {
+    const body = await request.json();
+    const parsed = RequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return new Response(
+        JSON.stringify({ error: parsed.error.issues[0]?.message ?? "Invalid email." }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    const normalizedEmail = parsed.data.email.toLowerCase();
+    const [roster, config] = await Promise.all([getRoster(locals), getPortalConfig(locals)]);
+
+    const singer = roster.find(
+      (s) => matchRosterEmail(s.email, normalizedEmail) && canAccessPortal(s)
+    );
+
+    const cookieOptions = {
+      path: "/",
+      httpOnly: true,
+      secure: url.protocol === "https:",
+      sameSite: "lax" as const,
+      maxAge: 60 * 10, // 10 minutes
+    };
+
+    // Return identical generic message AND indistinguishable opaque challenge cookie
+    // when email isn't on the active roster to eliminate Set-Cookie enumeration side channels
+    if (!singer) {
+      const decoyJwt = await createDecoyOtpChallengeToken(normalizedEmail, locals);
+      cookies.set(OTP_CHALLENGE_COOKIE, decoyJwt, cookieOptions);
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          message:
+            "If your email is on the active Kantorei roster, a 6-digit login code has been sent.",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    const code = generateSixDigitCode();
+    const challengeJwt = await createOtpChallengeToken(normalizedEmail, code, locals);
+
+    cookies.set(OTP_CHALLENGE_COOKIE, challengeJwt, cookieOptions);
+
+    const emailResult = await sendLoginOtpEmail({
+      toEmail: normalizedEmail,
+      singerName: singer.name,
+      code,
+      choirName: config.Choir_Name || "Kantorei",
+      config,
+      locals,
+    });
+
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        message:
+          "If your email is on the active Kantorei roster, a 6-digit login code has been sent.",
+        devPreviewCode: emailResult.devPreviewCode,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  } catch (err) {
+    console.error("[OTP Send Error]", err);
+    return new Response(JSON.stringify({ error: "Unable to send login code right now." }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+};

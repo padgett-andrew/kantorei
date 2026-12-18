@@ -1,0 +1,120 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "extends": ["@apadgett/standards/configs/base", "@apadgett/standards/configs/worker"],
+  "files": {
+    "includes": [
+      "src/**/*.ts",
+      "src/**/*.tsx",
+      "src/**/*.css",
+      "tests/**/*.ts",
+      "scripts/**/*.mjs",
+      "astro.config.mjs"
+    ]
+  },
+  "overrides": [
+    {
+      "includes": ["src/lib/**"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noBarrelFile": "error"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "scripts/init-sheets.mjs",
+        "src/components/common/AddToCalendarButton.tsx",
+        "src/components/common/LocationDirectionsButton.tsx",
+        "src/components/portal/AbsenceManager.tsx",
+        "src/components/portal/BulletinBoard.tsx",
+        "src/components/portal/LoginCard.tsx",
+        "src/components/portal/MobileBottomNav.tsx",
+        "src/components/portal/mobile-nav/useBottomSheetSwipe.ts",
+        "src/components/portal/MusicLibrary.tsx",
+        "src/components/portal/music/ProgramPieceCard.tsx",
+        "src/components/portal/QuickLateNoticeModal.tsx",
+        "src/components/portal/RosterDirectory.tsx",
+        "src/components/portal/seating/FormationView.tsx",
+        "src/components/portal/seating/NewChartModal.tsx",
+        "src/components/portal/seating/SeatCard.tsx",
+        "src/components/portal/seating/SeatingChartManager.tsx",
+        "src/components/portal/seating/SeatingListView.tsx",
+        "src/components/portal/seating/useAttendanceManager.ts",
+        "src/components/portal/seating/useSeatingEditor.ts",
+        "src/components/portal/SnackBoard.tsx",
+        "src/components/portal/UserProfileMenu.tsx",
+        "src/components/public/AuditionForm.tsx",
+        "src/components/public/TicketTailorEmbed.tsx",
+        "src/pages/api/health.ts",
+        "src/pages/api/music/\\[fileId\\].ts",
+        "src/pages/api/webhooks/tickettailor.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveLinesPerFunction": "warn"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "scripts/init-sheets.mjs",
+        "src/components/common/AddToCalendarButton.tsx",
+        "src/components/common/LocationDirectionsButton.tsx",
+        "src/components/portal/absences/AbsenceFormCard.tsx",
+        "src/components/portal/BulletinBoard.tsx",
+        "src/components/portal/music/AudioPlayer.tsx",
+        "src/components/portal/music/filterPrograms.ts",
+        "src/components/portal/music/ProgramPieceCard.tsx",
+        "src/components/portal/OfflineStatusBanner.tsx",
+        "src/components/portal/QuickLateNoticeModal.tsx",
+        "src/components/portal/roster/RosterCardView.tsx",
+        "src/components/portal/seating/FormationView.tsx",
+        "src/components/portal/seating/SeatCard.tsx",
+        "src/components/portal/seating/SeatingChartManager.tsx",
+        "src/components/portal/seating/seatingEditorMutations.ts",
+        "src/components/portal/seating/SeatingListView.tsx",
+        "src/components/portal/seating/useAttendanceManager.ts",
+        "src/components/portal/seating/useSeatingDragAndDrop.ts",
+        "src/components/portal/SnackBoard.tsx",
+        "src/components/public/TicketTailorEmbed.tsx",
+        "src/lib/auth.ts",
+        "src/lib/cache.ts",
+        "src/lib/domain/dates-concerts.ts",
+        "src/lib/domain/dates-parser.ts",
+        "src/lib/domain/docx.ts",
+        "src/lib/domain/program-doc-parser.ts",
+        "src/lib/domain/program-matching.ts",
+        "src/lib/domain/program.ts",
+        "src/lib/domain/sanitize.ts",
+        "src/lib/domain/seo.ts",
+        "src/lib/domain/tickettailor-merge.ts",
+        "src/lib/domain/youtube.ts",
+        "src/lib/providers/google/drive-authz.ts",
+        "src/lib/providers/google/drive-repertoire.ts",
+        "src/lib/providers/google/mutations-attendance.ts",
+        "src/lib/providers/google/mutations-roster-schedule.ts",
+        "src/lib/providers/google/mutations-seating-bulletin.ts",
+        "src/lib/providers/mailerlite.ts",
+        "src/lib/providers/media.ts",
+        "src/lib/providers/tickettailor/tickettailor-urls.ts",
+        "src/middleware.ts",
+        "src/pages/api/absences.ts",
+        "src/pages/api/music/\\[fileId\\].ts",
+        "src/pages/api/webhooks/incoming-email.ts",
+        "src/pages/api/webhooks/tickettailor.ts",
+        "src/types/portal.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": "warn"
+          }
+        }
+      }
+    }
+  ]
+}

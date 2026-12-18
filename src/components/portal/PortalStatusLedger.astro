@@ -1,0 +1,147 @@
+---
+import type { Singer } from '../../types/portal';
+import type { AbsenceRecord, ScheduleEvent } from '../../types/schedule';
+import type { SeatingChart, SingerSeatLocation } from '../../types/seating';
+import { formatEventDate } from '../../lib/domain/utils';
+
+interface Props {
+  singer: Singer;
+  upcomingEvents: ScheduleEvent[];
+  myUpcomingConflicts: AbsenceRecord[];
+  myUpcomingAbsences: AbsenceRecord[];
+  myUpcomingLates: AbsenceRecord[];
+  mySnackDates: ScheduleEvent[];
+  openSnackSlotsCount: number;
+  totalScoreFiles: number;
+  totalMarkingsDocs: number;
+  uniqueConcertPrograms: number;
+  publishedCharts: SeatingChart[];
+  mySeatLocation: SingerSeatLocation | null;
+}
+
+const {
+  singer,
+  upcomingEvents,
+  myUpcomingConflicts,
+  myUpcomingAbsences,
+  myUpcomingLates,
+  mySnackDates,
+  openSnackSlotsCount,
+  totalScoreFiles,
+  totalMarkingsDocs,
+  uniqueConcertPrograms,
+  publishedCharts,
+  mySeatLocation,
+} = Astro.props;
+---
+
+{/* 4-Column Horizontal Typographic Status Ledger */}
+<nav
+  aria-label="Member Status & Quick Workspaces"
+  class="grid grid-cols-1 border-b border-stone-300/80 sm:grid-cols-2 lg:grid-cols-4"
+>
+  {/* 01. Attendance */}
+  <a
+    href="/portal/absences"
+    class="group flex flex-col justify-between border-b border-stone-200/90 py-6 transition-colors hover:bg-[#f5efe8]/60 sm:pr-6 lg:border-b-0 lg:py-7"
+  >
+    <div>
+      <span class="text-[10px] font-semibold uppercase tracking-[0.18em] text-copper-600">
+        01 · Attendance
+      </span>
+      <h3 class="mt-2 font-editorial text-2xl font-medium leading-snug text-navy-950">
+        {myUpcomingConflicts.length === 0
+          ? 'All Calls Confirmed'
+          : myUpcomingAbsences.length > 0 && myUpcomingLates.length > 0
+            ? `${myUpcomingAbsences.length} Absence, ${myUpcomingLates.length} Late`
+            : myUpcomingAbsences.length > 0
+              ? `${myUpcomingAbsences.length} Absence${myUpcomingAbsences.length > 1 ? 's' : ''} Logged`
+              : `${myUpcomingLates.length} Late Notice${myUpcomingLates.length > 1 ? 's' : ''}`}
+      </h3>
+      <p class="mt-1.5 text-xs leading-relaxed text-stone-600">
+        {myUpcomingConflicts[0]
+          ? `Next notice: ${formatEventDate(myUpcomingConflicts[0].date)}`
+          : `Present across all ${upcomingEvents.length} scheduled dates.`}
+      </p>
+    </div>
+    <span class="mt-4 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-navy-950 transition group-hover:text-copper-600">
+      <span>{myUpcomingConflicts.length === 0 ? 'Log Conflict' : 'Manage'}</span>
+      <span aria-hidden="true" class="transition-transform group-hover:translate-x-0.5">→</span>
+    </span>
+  </a>
+
+  {/* 02. Sign-Ups & Duties */}
+  <a
+    href="/portal/snacks"
+    class="group flex flex-col justify-between border-b border-stone-200/90 py-6 transition-colors hover:bg-[#f5efe8]/60 sm:border-l sm:pl-6 lg:border-b-0 lg:px-6 lg:py-7"
+  >
+    <div>
+      <span class="text-[10px] font-semibold uppercase tracking-[0.18em] text-copper-600">
+        02 · Sign-Ups
+      </span>
+      <h3 class="mt-2 font-editorial text-2xl font-medium leading-snug text-navy-950">
+        {mySnackDates.length > 0
+          ? `${mySnackDates.length} Date${mySnackDates.length > 1 ? 's' : ''} Claimed`
+          : `${openSnackSlotsCount} Open Slots`}
+      </h3>
+      <p class="mt-1.5 text-xs leading-relaxed text-stone-600">
+        {mySnackDates[0]
+          ? `Next commitment: ${formatEventDate(mySnackDates[0].date)}`
+          : 'Rehearsal duties, hospitality & concert crew sign-ups.'}
+      </p>
+    </div>
+    <span class="mt-4 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-navy-950 transition group-hover:text-copper-600">
+      <span>{mySnackDates.length > 0 ? 'View Signups' : 'Claim Slot'}</span>
+      <span aria-hidden="true" class="transition-transform group-hover:translate-x-0.5">→</span>
+    </span>
+  </a>
+
+  {/* 03. Music Library */}
+  <a
+    href="/portal/music"
+    class="group flex flex-col justify-between border-b border-stone-200/90 py-6 transition-colors hover:bg-[#f5efe8]/60 sm:border-b-0 sm:pr-6 lg:border-l lg:px-6 lg:py-7"
+  >
+    <div>
+      <span class="text-[10px] font-semibold uppercase tracking-[0.18em] text-copper-600">
+        03 · Repertoire
+      </span>
+      <h3 class="mt-2 font-editorial text-2xl font-medium leading-snug text-navy-950">
+        {totalScoreFiles} Digital Scores
+      </h3>
+      <p class="mt-1.5 text-xs leading-relaxed text-stone-600">
+        {uniqueConcertPrograms} active program{uniqueConcertPrograms === 1 ? '' : 's'}
+        {totalMarkingsDocs > 0 ? ' · Markings posted' : ' · Part tracks & octavos'}
+      </p>
+    </div>
+    <span class="mt-4 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-navy-950 transition group-hover:text-copper-600">
+      <span>Open Library</span>
+      <span aria-hidden="true" class="transition-transform group-hover:translate-x-0.5">→</span>
+    </span>
+  </a>
+
+  {/* 04. Stage Formation */}
+  <a
+    href="/portal/seating"
+    class="group flex flex-col justify-between py-6 transition-colors hover:bg-[#f5efe8]/60 sm:border-l sm:border-stone-200/90 sm:pl-6 lg:py-7"
+  >
+    <div>
+      <span class="text-[10px] font-semibold uppercase tracking-[0.18em] text-copper-600">
+        04 · Seating Chart
+      </span>
+      <h3 class="mt-2 font-editorial text-2xl font-medium leading-snug text-navy-950">
+        {mySeatLocation
+          ? `${mySeatLocation.rowName}, Seat ${mySeatLocation.seatIndex}`
+          : `${publishedCharts.length} Formation Chart${publishedCharts.length === 1 ? '' : 's'}`}
+      </h3>
+      <p class="mt-1.5 text-xs leading-relaxed text-stone-600">
+        {mySeatLocation
+          ? `${mySeatLocation.chartTitle}${mySeatLocation.voicePart || singer.voicePart ? ` · ${mySeatLocation.voicePart || singer.voicePart}` : ''}`
+          : 'Published concert seating & standing positions.'}
+      </p>
+    </div>
+    <span class="mt-4 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-navy-950 transition group-hover:text-copper-600">
+      <span>View Formation</span>
+      <span aria-hidden="true" class="transition-transform group-hover:translate-x-0.5">→</span>
+    </span>
+  </a>
+</nav>

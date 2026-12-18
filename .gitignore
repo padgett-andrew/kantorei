@@ -1,0 +1,27 @@
+# Build output
+dist/
+.astro/
+.wrangler/
+
+# Dependencies
+node_modules/
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+*service-account*.json
+*credentials*.json
+backups/
+
+# OS & editor files
+.DS_Store
+*.log
+scratch/
+
+# Playwright & test artifacts
+.playwright-mcp/
+test-results/
+playwright-report/
+

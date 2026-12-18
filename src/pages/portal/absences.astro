@@ -1,0 +1,71 @@
+---
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import AbsenceManager from '../../components/portal/AbsenceManager';
+import { getPortalConfig } from '../../lib/providers/google/sheets-config';
+import { getAbsences, getRoster, getSchedule } from '../../lib/providers/google/sheets-operations';
+import { getTodayIso } from '../../lib/domain/utils';
+import { hasRole, requireSinger } from '../../lib/auth';
+
+const singer = requireSinger(Astro.locals);
+if (!singer) {
+  return Astro.redirect('/login');
+}
+const isLeaderOrAdmin = hasRole(singer, ['Section_Leader', 'Admin']);
+
+const [config, schedule, allAbsences, rawRoster] = await Promise.all([
+  getPortalConfig(Astro.locals),
+  getSchedule(Astro.locals),
+  getAbsences(Astro.locals),
+  getRoster(Astro.locals),
+]);
+
+const today = getTodayIso(config.Calendar_Timezone || 'America/Chicago');
+const upcomingEvents = schedule.filter((ev) => ev.date >= today);
+const myAbsences = allAbsences.filter((a) => a.singerEmail.toLowerCase() === singer.email.toLowerCase());
+const activeRoster = rawRoster.filter((s) => s.active);
+
+const sectionLeaders = singer.sectionGroup
+  ? activeRoster
+      .filter(
+        (s) => s.role === 'Section_Leader' && s.sectionGroup === singer.sectionGroup
+      )
+      .map((s) => s.name)
+  : [];
+const conductorName = config.Conductor_Name || 'Adam Reinwald';
+---
+
+<PortalLayout title="Absence & Late Notices">
+  <header class="mb-8">
+    <p class="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-copper-600">
+      <span>Attendance &amp; Section Planning</span>
+      {isLeaderOrAdmin && (
+        <>
+          <span class="text-stone-300" aria-hidden="true">/</span>
+          <span class="text-stone-500">
+            {singer.role === 'Admin' ? 'Ensemble Roll Call Access' : singer.sectionGroup ? `${singer.sectionGroup} Section Leader` : 'Leadership Access'}
+          </span>
+        </>
+      )}
+    </p>
+    <h1 class="mt-2 font-editorial text-4xl font-normal tracking-tight text-navy-950 sm:text-5xl">
+      Absence &amp; Late Notices
+    </h1>
+    <p class="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600">
+      {isLeaderOrAdmin
+        ? 'Review upcoming rehearsal roll calls, section absences, and late arrival notices, or record your own attendance.'
+        : `Notify your ${singer.sectionGroup ? `${singer.sectionGroup} Section Leader, ` : ''}Artistic Director, and attendance administration promptly if you must miss a call or anticipate arriving late.`}
+    </p>
+  </header>
+
+  <AbsenceManager
+    client:load
+    singer={singer}
+    upcomingEvents={upcomingEvents}
+    initialAbsences={myAbsences}
+    allAbsences={isLeaderOrAdmin ? allAbsences : undefined}
+    activeRoster={isLeaderOrAdmin ? activeRoster : undefined}
+    sectionLeaders={sectionLeaders}
+    conductorName={conductorName}
+  />
+</PortalLayout>
+

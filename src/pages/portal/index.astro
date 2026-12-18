@@ -1,0 +1,391 @@
+---
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import CalendarSubscribeModal from '../../components/portal/CalendarSubscribeModal';
+import LocationDirectionsButton from '../../components/common/LocationDirectionsButton';
+import QuickLateNoticeModal from '../../components/portal/QuickLateNoticeModal';
+import PortalStatusLedger from '../../components/portal/PortalStatusLedger.astro';
+import PortalScheduleLedger from '../../components/portal/PortalScheduleLedger.astro';
+import { requireSinger } from '../../lib/auth';
+import { getCalendarFeedToken } from '../../lib/domain/calendar';
+import { getCalendarId } from '../../lib/env';
+import { getRepertoire } from '../../lib/providers/google/drive-repertoire';
+import { getPortalConfig } from '../../lib/providers/google/sheets-config';
+import {
+  getAbsences,
+  getBulletinMessages,
+  getRoster,
+  getSchedule,
+  getSeatingCharts,
+} from '../../lib/providers/google/sheets-operations';
+import { parseSnackEntry } from '../../types/schedule';
+import { findSingerSeatInChart } from '../../types/seating';
+import { eventTypeBadgeColor, formatEventDate, getTodayIso } from '../../lib/domain/utils';
+
+const singer = requireSinger(Astro.locals);
+if (!singer) {
+  return Astro.redirect('/login');
+}
+const [config, schedule, absences, repertoire, feedToken, seatingCharts, bulletinMessages, roster] =
+  await Promise.all([
+    getPortalConfig(Astro.locals),
+    getSchedule(Astro.locals),
+    getAbsences(Astro.locals),
+    getRepertoire(Astro.locals),
+    getCalendarFeedToken(Astro.locals),
+    getSeatingCharts(Astro.locals),
+    getBulletinMessages(Astro.locals),
+    getRoster(Astro.locals),
+  ]);
+
+const sectionLeaders = singer.sectionGroup
+  ? roster
+      .filter(
+        (s) => s.active && s.role === 'Section_Leader' && s.sectionGroup === singer.sectionGroup
+      )
+      .map((s) => s.name)
+  : [];
+const conductorName = config.Conductor_Name || 'Adam Reinwald';
+
+const latestDispatch = bulletinMessages[0];
+
+const isAdmin = singer.role === 'Admin';
+const calendarId = getCalendarId(Astro.locals);
+
+const today = getTodayIso(config.Calendar_Timezone || 'America/Chicago');
+const upcomingEvents = schedule.filter((ev) => ev.date >= today);
+const nextEvent = upcomingEvents[0];
+const isCallToday = Boolean(nextEvent && nextEvent.date === today);
+
+const myUpcomingConflicts = absences.filter(
+  (a) =>
+    a.singerEmail === singer.email &&
+    (a.status === 'Absent' || a.status === 'Late') &&
+    a.date >= today
+);
+const myUpcomingAbsences = myUpcomingConflicts.filter((a) => a.status === 'Absent');
+const myUpcomingLates = myUpcomingConflicts.filter((a) => a.status === 'Late');
+
+const nextEventConflict = nextEvent
+  ? absences.find(
+      (a) =>
+        a.singerEmail === singer.email &&
+        a.eventId === nextEvent.eventId &&
+        (a.status === 'Absent' || a.status === 'Late')
+    )
+  : undefined;
+
+const mySnackDates = upcomingEvents.filter((ev) =>
+  [ev.snack1Name, ev.snack2Name, ev.snack3Name, ev.snack4Name].some(
+    (raw) => parseSnackEntry(raw).name.toLowerCase() === singer.name.toLowerCase()
+  )
+);
+
+const openSnackSlotsCount = upcomingEvents.reduce(
+  (acc, ev) =>
+    acc +
+    (ev.snack1Name ? 0 : 1) +
+    (ev.snack2Name ? 0 : 1) +
+    (ev.snack3Name ? 0 : 1) +
+    (ev.snack4Name ? 0 : 1),
+  0
+);
+
+const totalScoreFiles = repertoire.reduce(
+  (sum, p) => sum + p.files.filter((f) => !f.isDoc).length,
+  0
+);
+const totalMarkingsDocs = repertoire.reduce(
+  (sum, p) => sum + p.files.filter((f) => f.isDoc).length,
+  0
+);
+const uniqueConcertPrograms = new Set(
+  repertoire.map((p) => p.concertTitle || p.title)
+).size;
+
+const isOnLeave = singer.status === 'On_Leave';
+
+const publishedCharts = seatingCharts.filter((c) => c.status === 'Published');
+const primaryChart = publishedCharts[0];
+const mySeatLocation = primaryChart ? findSingerSeatInChart(primaryChart, singer.email) : null;
+
+const httpsFeedUrl = `${Astro.url.origin}/api/calendar.ics?token=${feedToken}`;
+const webcalFeedUrl = httpsFeedUrl.replace(/^https?:\/\//i, 'webcal://');
+---
+
+<PortalLayout title="Overview">
+  <div class="space-y-10 sm:space-y-12">
+    {/* Season Leave Status Notice */}
+    {isOnLeave && (
+      <div class="border-l-2 border-copper-500 bg-[#f5efe8] px-5 py-4">
+        <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-copper-600">
+          Season Leave Active
+        </p>
+        <p class="mt-1 text-sm leading-relaxed text-stone-700">
+          You are paused from rehearsal roll call and absence alerts for the current cycle while retaining full access to scores, schedules, and ensemble documents.
+        </p>
+      </div>
+    )}
+
+    {/* Optional Board Announcement Banner from Config Sheet */}
+    {config.Portal_Announcement && (
+      <div class="flex flex-col gap-1.5 border-y border-stone-300/80 bg-[#f5efe8]/70 px-4 py-3.5 sm:flex-row sm:items-baseline sm:gap-4">
+        <span class="shrink-0 text-[10px] font-semibold uppercase tracking-[0.2em] text-copper-600">
+          Season Note
+        </span>
+        <p class="text-sm leading-relaxed text-stone-800">
+          {config.Portal_Announcement}
+        </p>
+      </div>
+    )}
+
+    {/* Editorial Masthead & Calendar Subscription */}
+    <header class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div>
+        <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-copper-600">
+          {singer.sectionGroup && singer.voicePart
+            ? `${singer.sectionGroup} Section · ${singer.voicePart}`
+            : singer.role === 'Admin'
+              ? 'Artistic Staff & Administration'
+              : singer.role.replace('_', ' ')}
+        </p>
+        <h1 class="mt-2 font-editorial text-4xl font-normal tracking-tight text-navy-950 sm:text-5xl">
+          Welcome back, {singer.name.split(' ')[0]}
+        </h1>
+      </div>
+
+      <CalendarSubscribeModal
+        client:load
+        httpsFeedUrl={httpsFeedUrl}
+        webcalFeedUrl={webcalFeedUrl}
+      />
+    </header>
+
+    {/* Full-Width Editorial Call Sheet Spread + 4-Column Typographic Ledger */}
+    <div class="space-y-0">
+      <section
+        aria-label="Next Ensemble Call"
+        class="border-t-2 border-navy-950 border-b border-stone-300/90 py-8 sm:py-10"
+      >
+        <div class="grid gap-8 lg:grid-cols-12 lg:items-stretch lg:gap-10">
+          {/* Left Column: Call Title, Time, Venue & Primary Actions */}
+          <div class="flex flex-col justify-between lg:col-span-7">
+            <div>
+              <div class="flex flex-wrap items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.2em]">
+                {isCallToday && (
+                  <span
+                    class="h-2 w-2 rounded-full bg-copper-500 animate-pulse motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                )}
+                <span class="text-copper-600">
+                  {isCallToday ? 'Today’s Ensemble Call' : 'Next Ensemble Call'}
+                </span>
+                {nextEvent && (
+                  <span
+                    class={`rounded-sm border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${eventTypeBadgeColor(
+                      nextEvent.type
+                    )}`}
+                  >
+                    {nextEvent.type}
+                  </span>
+                )}
+              </div>
+
+              {nextEvent ? (
+                <div class="mt-3.5">
+                  <h2 class="font-editorial text-3xl font-normal leading-[1.1] tracking-tight text-navy-950 sm:text-4xl lg:text-[2.75rem]">
+                    {nextEvent.title}
+                  </h2>
+
+                  <div class="mt-4 flex flex-wrap items-center gap-x-3.5 gap-y-2 text-sm text-stone-700">
+                    <span class="font-editorial text-xl font-medium tracking-wide text-navy-950 sm:text-[1.35rem]">
+                      {isCallToday ? 'Today, ' : ''}{formatEventDate(nextEvent.date)} · {nextEvent.time}
+                    </span>
+                    <span class="text-stone-300" aria-hidden="true">·</span>
+                    <LocationDirectionsButton
+                      client:load
+                      location={nextEvent.location}
+                      variant="inline"
+                    />
+                  </div>
+
+                  {nextEventConflict && (
+                    <div
+                      class:list={[
+                        'mt-5 border-l-2 px-4 py-3 text-xs sm:text-sm',
+                        nextEventConflict.status === 'Late'
+                          ? 'border-amber-500 bg-amber-50/80 text-amber-950'
+                          : 'border-rose-400 bg-rose-50/80 text-rose-950',
+                      ]}
+                    >
+                      <p class="text-[10px] font-semibold uppercase tracking-[0.16em]">
+                        {nextEventConflict.status === 'Late'
+                          ? 'Running Late Notice Active'
+                          : 'Absence Logged for This Call'}
+                      </p>
+                      <p class="mt-0.5 text-xs text-stone-700">
+                        {nextEventConflict.reason ||
+                          (nextEventConflict.status === 'Late' ? 'Running late' : 'Absence recorded')}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p class="mt-4 text-sm leading-relaxed text-stone-600">
+                  No upcoming ensemble calls are posted on the schedule at this moment.
+                </p>
+              )}
+            </div>
+
+            <div class="mt-7 flex flex-wrap items-center gap-3 pt-1">
+              <a
+                href="/portal/music"
+                class="inline-flex min-h-[44px] items-center justify-center rounded-sm bg-navy-950 px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-ivory-50 transition hover:bg-navy-900"
+              >
+                Open Digital Scores ({totalScoreFiles})
+              </a>
+              {nextEvent && (
+                <QuickLateNoticeModal
+                  client:load
+                  eventId={nextEvent.eventId}
+                  eventTitle={nextEvent.title}
+                  eventDate={nextEvent.date}
+                  sectionGroup={singer.sectionGroup || ''}
+                  sectionLeaders={sectionLeaders}
+                  conductorName={conductorName}
+                  buttonVariant="hero"
+                  buttonLabel={
+                    nextEventConflict
+                      ? nextEventConflict.status === 'Late'
+                        ? 'Update Late ETA'
+                        : 'Update Notice'
+                      : isCallToday
+                        ? 'Running Late / Conflict'
+                        : 'Report Conflict'
+                  }
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Warm Laid-Paper Call Sheet Slip */}
+          <div class="flex flex-col justify-between rounded-sm border border-stone-200/90 bg-[#f5efe8]/75 p-5 sm:p-6 lg:col-span-5">
+            <div>
+              <span class="block text-[10px] font-semibold uppercase tracking-[0.2em] text-copper-600">
+                Call Sheet &amp; Rehearsal Focus
+              </span>
+              {nextEvent?.notes ? (
+                <p class="mt-3 whitespace-pre-line text-sm leading-relaxed text-stone-700">
+                  {nextEvent.notes}
+                </p>
+              ) : (
+                <p class="mt-3 text-sm leading-relaxed text-stone-600">
+                  Please have all current concert folder scores and a pencil ready at downbeat. Rehearsal order and director markings are updated in the Music Library.
+                </p>
+              )}
+            </div>
+
+            {nextEvent && (
+              <div class="mt-6 border-t border-stone-300/70 pt-3.5 text-xs text-stone-600">
+                {(nextEvent.snack1Name ||
+                  nextEvent.snack2Name ||
+                  nextEvent.snack3Name ||
+                  nextEvent.snack4Name) ? (
+                  <div class="flex flex-wrap items-baseline justify-between gap-2">
+                    <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-500">
+                      {nextEvent.type === 'Concert' || nextEvent.type === 'Dress'
+                        ? 'Call Crew'
+                        : 'Sign-ups'}
+                    </span>
+                    <span class="font-medium text-navy-950">
+                      {[
+                        nextEvent.snack1Name,
+                        nextEvent.snack2Name,
+                        nextEvent.snack3Name,
+                        nextEvent.snack4Name,
+                      ]
+                        .filter(Boolean)
+                        .map((s) => parseSnackEntry(s).name)
+                        .join(', ')}
+                    </span>
+                  </div>
+                ) : (
+                  <div class="flex items-baseline justify-between gap-2">
+                    <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-500">
+                      Season Horizon
+                    </span>
+                    <span class="font-medium text-navy-950">
+                      {upcomingEvents.length} scheduled call{upcomingEvents.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <PortalStatusLedger
+        singer={singer}
+        upcomingEvents={upcomingEvents}
+        myUpcomingConflicts={myUpcomingConflicts}
+        myUpcomingAbsences={myUpcomingAbsences}
+        myUpcomingLates={myUpcomingLates}
+        mySnackDates={mySnackDates}
+        openSnackSlotsCount={openSnackSlotsCount}
+        totalScoreFiles={totalScoreFiles}
+        totalMarkingsDocs={totalMarkingsDocs}
+        uniqueConcertPrograms={uniqueConcertPrograms}
+        publishedCharts={publishedCharts}
+        mySeatLocation={mySeatLocation}
+      />
+
+      {/* Latest Mailing List Dispatch Strip (singers@kantorei.net) */}
+      {latestDispatch && (
+        <div class="border-b border-stone-300/80 bg-[#f5efe8]/55 px-4 py-5 sm:px-6">
+          <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em]">
+                <span class="text-copper-600">Latest List Dispatch</span>
+                <span class="text-stone-300" aria-hidden="true">·</span>
+                <span class="text-stone-600">{latestDispatch.fromName}</span>
+                {latestDispatch.pinned && (
+                  <span class="rounded-xs border border-copper-300 bg-[#f9efe8] px-1.5 py-0.2 text-[9px] text-copper-600">
+                    Pinned
+                  </span>
+                )}
+              </div>
+              <a
+                href={`/portal/messages#${latestDispatch.id}`}
+                class="mt-1 block font-editorial text-xl font-medium text-navy-950 transition hover:text-copper-600 sm:text-2xl"
+              >
+                {latestDispatch.subject}
+              </a>
+              <p class="mt-1 line-clamp-1 text-xs text-stone-600">
+                {latestDispatch.bodyText.replace(/\s+/g, ' ').slice(0, 160)}…
+              </p>
+            </div>
+
+            <a
+              href="/portal/messages"
+              class="inline-flex min-h-[44px] sm:min-h-[38px] shrink-0 items-center gap-1.5 self-start rounded-sm border border-stone-300 bg-white px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-navy-950 transition hover:border-copper-400 hover:text-copper-600 sm:self-center"
+            >
+              <span>Read Bulletin ({bulletinMessages.length})</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+      )}
+    </div>
+
+    <PortalScheduleLedger
+      singer={singer}
+      isAdmin={isAdmin}
+      calendarId={calendarId}
+      upcomingEvents={upcomingEvents}
+      myUpcomingConflicts={myUpcomingConflicts}
+      sectionLeaders={sectionLeaders}
+      conductorName={conductorName}
+    />
+  </div>
+</PortalLayout>

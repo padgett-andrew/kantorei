@@ -1,0 +1,154 @@
+---
+import CalendarAdminControls from './CalendarAdminControls';
+import LocationDirectionsButton from '../common/LocationDirectionsButton';
+import QuickLateNoticeModal from './QuickLateNoticeModal';
+import type { Singer } from '../../types/portal';
+import type { AbsenceRecord, ScheduleEvent } from '../../types/schedule';
+import { parseSnackEntry } from '../../types/schedule';
+import { eventTypeBadgeColor, formatShortMonthDay } from '../../lib/domain/utils';
+
+interface Props {
+  singer: Singer;
+  isAdmin: boolean;
+  calendarId?: string;
+  upcomingEvents: ScheduleEvent[];
+  myUpcomingConflicts: AbsenceRecord[];
+  sectionLeaders: string[];
+  conductorName: string;
+}
+
+const {
+  singer,
+  isAdmin,
+  calendarId,
+  upcomingEvents,
+  myUpcomingConflicts,
+  sectionLeaders,
+  conductorName,
+} = Astro.props;
+---
+
+{/* Engraved-Style Season Schedule Ledger */}
+<section aria-labelledby="season-schedule-heading" class="pt-2">
+  <div class="flex flex-col justify-between gap-4 border-b border-navy-950/15 pb-4 sm:flex-row sm:items-end">
+    <div>
+      <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-copper-600">
+        Season Calendar
+      </p>
+      <h2
+        id="season-schedule-heading"
+        class="mt-1 font-editorial text-3xl font-normal tracking-tight text-navy-950 sm:text-4xl"
+      >
+        Upcoming Ensemble Calls
+      </h2>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
+      {isAdmin && <CalendarAdminControls client:load calendarId={calendarId} />}
+      <span class="text-xs font-medium uppercase tracking-[0.14em] text-stone-500">
+        {upcomingEvents.length} {upcomingEvents.length === 1 ? 'Call' : 'Calls'}
+      </span>
+    </div>
+  </div>
+
+  {upcomingEvents.length === 0 ? (
+    <div class="border-b border-stone-200/90 py-12 text-center text-sm text-stone-500">
+      No upcoming ensemble calls are currently listed.
+    </div>
+  ) : (
+    <ul class="divide-y divide-stone-200/90 border-b border-stone-200/90">
+      {upcomingEvents.map((ev) => {
+        const { weekday, month, day } = formatShortMonthDay(ev.date);
+        const conflict = myUpcomingConflicts.find((a) => a.eventId === ev.eventId);
+
+        return (
+          <li class="grid gap-4 py-5 transition-colors hover:bg-[#f5efe8]/45 sm:grid-cols-12 sm:items-start sm:gap-6 sm:px-2">
+            {/* Engraved Date Column */}
+            <div class="flex items-baseline gap-2.5 sm:col-span-2 sm:flex-col sm:gap-0.5">
+              <span class="text-[10px] font-semibold uppercase tracking-[0.18em] text-copper-600">
+                {weekday} · {month}
+              </span>
+              <span class="font-editorial text-3xl font-medium leading-none text-navy-950 sm:text-[2.15rem]">
+                {day}
+              </span>
+            </div>
+
+            {/* Call Details Column */}
+            <div class="min-w-0 sm:col-span-7">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="font-editorial text-xl font-semibold leading-snug text-navy-950 sm:text-[1.35rem]">
+                  {ev.title}
+                </h3>
+                <span
+                  class={`rounded-sm border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${eventTypeBadgeColor(
+                    ev.type
+                  )}`}
+                >
+                  {ev.type}
+                </span>
+                {conflict && (
+                  <span
+                    class:list={[
+                      'rounded-sm border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em]',
+                      conflict.status === 'Late'
+                        ? 'border-amber-300 bg-amber-50 text-amber-900'
+                        : 'border-rose-200 bg-rose-50 text-rose-800',
+                    ]}
+                  >
+                    {conflict.status === 'Late' ? 'Running Late' : 'Absent'}
+                  </span>
+                )}
+              </div>
+
+              <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-stone-600">
+                <span class="font-medium text-navy-950 tabular-nums">{ev.time}</span>
+                <span class="text-stone-300" aria-hidden="true">·</span>
+                <LocationDirectionsButton
+                  client:load
+                  location={ev.location}
+                  variant="inline"
+                  className="text-xs sm:text-sm"
+                />
+              </div>
+
+              {ev.notes && (
+                <p class="mt-2.5 whitespace-pre-line border-l border-stone-300 pl-3.5 text-xs leading-relaxed text-stone-600 sm:text-sm">
+                  {ev.notes}
+                </p>
+              )}
+            </div>
+
+            {/* Action & Sign-Ups Column */}
+            <div class="flex flex-wrap items-center justify-between gap-2 sm:col-span-3 sm:flex-col sm:items-end sm:justify-start">
+              <QuickLateNoticeModal
+                client:load
+                eventId={ev.eventId}
+                eventTitle={ev.title}
+                eventDate={ev.date}
+                sectionGroup={singer.sectionGroup || ''}
+                sectionLeaders={sectionLeaders}
+                conductorName={conductorName}
+                buttonLabel={conflict ? 'Edit Notice' : 'Report Conflict'}
+                buttonVariant="ghost"
+              />
+
+              {(ev.snack1Name || ev.snack2Name || ev.snack3Name || ev.snack4Name) && (
+                <p class="text-xs leading-snug text-stone-500 sm:mt-1 sm:text-right">
+                  <span class="text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-400">
+                    {ev.type === 'Concert' || ev.type === 'Dress' ? 'Crew: ' : 'Sign-ups: '}
+                  </span>
+                  <span class="text-stone-700">
+                    {[ev.snack1Name, ev.snack2Name, ev.snack3Name, ev.snack4Name]
+                      .filter(Boolean)
+                      .map((s) => parseSnackEntry(s).name)
+                      .join(', ')}
+                  </span>
+                </p>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  )}
+</section>

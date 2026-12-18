@@ -1,0 +1,10 @@
+---
+import { requireSinger } from '../../lib/auth';
+
+export const prerender = false;
+if (!requireSinger(Astro.locals)) {
+  return Astro.redirect('/login');
+}
+return Astro.redirect('/portal/handbook');
+---
+
