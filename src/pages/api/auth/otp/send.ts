@@ -7,13 +7,14 @@ import {
   matchRosterEmail,
   OTP_CHALLENGE_COOKIE,
 } from "../../../../lib/auth";
+import { checkAndRecordOtpSendLimit } from "../../../../lib/otp-rate-limit";
 import { sendLoginOtpEmail } from "../../../../lib/providers/email/email-auth-welcome";
 import { getPortalConfig } from "../../../../lib/providers/google/sheets-config";
 import { getRoster } from "../../../../lib/providers/google/sheets-operations";
 import { canAccessPortal } from "../../../../types/portal";
 
 const RequestSchema = z.object({
-  email: z.string().trim().email("Please enter a valid email address."),
+  email: z.string().trim().email("Please enter a valid email address.").max(254),
 });
 
 export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
@@ -28,6 +29,31 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
     }
 
     const normalizedEmail = parsed.data.email.toLowerCase();
+    const clientIp =
+      request.headers.get("cf-connecting-ip") ||
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      null;
+
+    const rateCheck = await checkAndRecordOtpSendLimit({
+      email: normalizedEmail,
+      clientIp,
+      locals,
+    });
+    if (!rateCheck.allowed) {
+      return new Response(
+        JSON.stringify({
+          error: "Too many login code requests. Please wait a few minutes before trying again.",
+        }),
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "Retry-After": String(rateCheck.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
     const [roster, config] = await Promise.all([getRoster(locals), getPortalConfig(locals)]);
 
     const singer = roster.find(

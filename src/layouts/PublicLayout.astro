@@ -7,6 +7,7 @@ import {
   getSiteUrl,
   toAbsoluteUrl,
   buildMusicGroupSchema,
+  serializeJsonLd,
   DEFAULT_SEO_KEYWORDS,
 } from '../lib/domain/seo';
 
@@ -111,16 +112,8 @@ const allJsonLd = [baseOrganizationSchema, ...extraSchemas];
 
     <!-- Schema.org JSON-LD Structured Data -->
     {allJsonLd.map((schema) => (
-      <script type="application/ld+json" set:html={JSON.stringify(schema)} />
+      <script type="application/ld+json" set:html={serializeJsonLd(schema)} />
     ))}
-
-    <!-- Typography Preconnects -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
   </head>
   <body class="flex min-h-screen flex-col bg-[#0B131E] text-zinc-900 antialiased selection:bg-copper-500 selection:text-white">
     <a

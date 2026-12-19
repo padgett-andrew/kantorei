@@ -27,7 +27,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
       "Content-Disposition": 'inline; filename="kantorei-rehearsals.ics"',
-      "Cache-Control": "public, max-age=300",
+      "Cache-Control": "private, no-store",
     },
   });
 };

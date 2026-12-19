@@ -10,7 +10,7 @@ import {
   getSeatingCharts,
 } from '../../lib/providers/google/sheets-operations';
 import { getConcerts } from '../../lib/providers/google/sheets-public';
-import { getTodayIso } from '../../lib/domain/utils';
+import { getTodayIso, resolveCurrentSeason } from '../../lib/domain/utils';
 import type { SeatingMode } from '../../components/portal/seating/types';
 
 const singer = requireSinger(Astro.locals);
@@ -22,14 +22,21 @@ const isAdmin = singer.role === 'Admin';
 const isSectionLeader = singer.role === 'Section_Leader';
 const canTakeAttendance = isAdmin || isSectionLeader;
 
-const [config, roster, schedule, absences, allCharts, concerts] = await Promise.all([
+const [config, rawRoster, schedule, absences, allCharts, concerts] = await Promise.all([
   getPortalConfig(Astro.locals),
   getRoster(Astro.locals),
   getSchedule(Astro.locals),
-  getAbsences(Astro.locals),
+  canTakeAttendance ? getAbsences(Astro.locals) : Promise.resolve([]),
   getSeatingCharts(Astro.locals),
-  getConcerts(Astro.locals),
+  isAdmin ? getConcerts(Astro.locals) : Promise.resolve([]),
 ]);
+
+// Non-attendance singers only need active singing roster names/parts (no Inactive former members or phone numbers)
+const visibleRoster = canTakeAttendance
+  ? rawRoster
+  : rawRoster
+      .filter((member) => member.active)
+      .map((member) => ({ ...member, phone: '' }));
 
 // Non-admins and non-section-leaders only see published charts
 const visibleCharts = allCharts.filter((c) => {
@@ -51,7 +58,7 @@ const initialMode: SeatingMode =
 
 const initialChartId = Astro.url.searchParams.get('chartId') || undefined;
 const initialEventId = Astro.url.searchParams.get('eventId') || undefined;
-const currentSeason = '2026–2027';
+const currentSeason = resolveCurrentSeason(config);
 ---
 
 <PortalLayout title="Seating & Standing Chart">
@@ -77,7 +84,7 @@ const currentSeason = '2026–2027';
     client:load
     caller={singer}
     initialCharts={visibleCharts}
-    roster={roster}
+    roster={visibleRoster}
     upcomingEvents={upcomingEvents}
     allScheduleEvents={schedule}
     initialAbsences={absences}

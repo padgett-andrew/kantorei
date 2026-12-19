@@ -15,6 +15,7 @@ export const SESSION_COOKIE = "kantorei_session";
 export const OTP_CHALLENGE_COOKIE = "kantorei_otp";
 export const OAUTH_STATE_COOKIE = "kantorei_oauth_state";
 export const OAUTH_VERIFIER_COOKIE = "kantorei_oauth_verifier";
+export const OAUTH_NEXT_COOKIE = "kantorei_oauth_next";
 export const DEV_ROLE_EMAIL_COOKIE = "kantorei_dev_email";
 export const DEV_SIGNOUT_COOKIE = "kantorei_dev_signed_out";
 

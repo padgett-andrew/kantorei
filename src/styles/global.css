@@ -1,9 +1,14 @@
+@import "@fontsource-variable/cormorant-garamond";
+@import "@fontsource-variable/cormorant-garamond/wght-italic.css";
+@import "@fontsource-variable/inter";
 @import "tailwindcss";
 
 @theme {
   --font-serif:
-    "Cormorant Garamond", "Playfair Display", Georgia, Cambria, "Times New Roman", Times, serif;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    "Cormorant Garamond Variable", "Cormorant Garamond", "Playfair Display", Georgia, Cambria,
+    "Times New Roman", Times, serif;
+  --font-sans:
+    "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
   /* Deep Minnesota winter slate-navy (harmonized with Advent lantern artwork & copper mark) */
   --color-navy-950: #0d1826;
