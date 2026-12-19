@@ -33,6 +33,7 @@ async function resolveYouTubeChannelId(
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
         Accept: "text/html",
       },
+      signal: AbortSignal.timeout(6_000),
     });
     if (res.ok) {
       const html = await res.text();
@@ -60,70 +61,77 @@ async function resolveYouTubeChannelId(
  * No API key required; zero quota cost; cached with Cloudflare Cache API.
  */
 export async function fetchYouTubeChannelMedia(locals?: App.Locals): Promise<MediaItem[]> {
-  return cachedFetchJson("youtube_media", 300, async () => {
-    try {
-      const config = await getPortalConfig(locals);
-      const youtubeUrl = config.YouTube_URL || "https://www.youtube.com/@kantoreiMN";
+  try {
+    return await cachedFetchJson(
+      "youtube_media",
+      300,
+      async () => {
+        const config = await getPortalConfig(locals);
+        const youtubeUrl = config.YouTube_URL || "https://www.youtube.com/@kantoreiMN";
 
-      const channelId = await resolveYouTubeChannelId(youtubeUrl, locals);
-      if (!channelId) {
-        return [];
-      }
-
-      const feedUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`;
-      const res = await fetch(feedUrl, {
-        headers: { Accept: "application/atom+xml, application/xml, text/xml" },
-      });
-
-      if (!res.ok) {
-        return [];
-      }
-
-      const xml = await res.text();
-      const entries = xml.match(/<entry>[\s\S]*?<\/entry>/g) || [];
-      const mediaItems: MediaItem[] = [];
-
-      for (const entry of entries) {
-        const idMatch = /<yt:videoId>([^<]+)<\/yt:videoId>/i.exec(entry);
-        const titleMatch = /<title>([^<]+)<\/title>/i.exec(entry);
-        const publishedMatch = /<published>([^<]+)<\/published>/i.exec(entry);
-        const descMatch = /<media:description>([\s\S]*?)<\/media:description>/i.exec(entry);
-
-        if (!idMatch?.[1] || !titleMatch?.[1]) continue;
-
-        const videoId = idMatch[1].trim();
-        const rawTitle = decodeXmlEntities(titleMatch[1]);
-        const rawDesc = descMatch?.[1] ? decodeXmlEntities(descMatch[1]) : "";
-
-        let formattedDate = "";
-        if (publishedMatch?.[1]) {
-          try {
-            const d = new Date(publishedMatch[1]);
-            formattedDate = d.toLocaleDateString("en-US", {
-              year: "numeric",
-              month: "short",
-            });
-          } catch {
-            // Ignore date parsing failure
-          }
+        const channelId = await resolveYouTubeChannelId(youtubeUrl, locals);
+        if (!channelId) {
+          throw new Error("Could not resolve YouTube channel ID");
         }
 
-        mediaItems.push({
-          id: `yt-${videoId}`,
-          title: rawTitle,
-          subtitle: formattedDate ? `Kantorei · Published ${formattedDate}` : "Kantorei MN",
-          youtubeUrl: `https://www.youtube.com/watch?v=${videoId}`,
-          category: "Featured Recording",
-          description: rawDesc ? rawDesc.slice(0, 180) + "…" : undefined,
+        const feedUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`;
+        const res = await fetch(feedUrl, {
+          headers: { Accept: "application/atom+xml, application/xml, text/xml" },
+          signal: AbortSignal.timeout(6_000),
         });
-      }
 
-      return mediaItems;
-    } catch (err) {
-      console.warn("[YouTube RSS] Error fetching channel media:", err);
-      return [];
-    }
-  });
+        if (!res.ok) {
+          throw new Error(`YouTube RSS HTTP ${res.status}`);
+        }
+
+        const xml = await res.text();
+        const entries = xml.match(/<entry>[\s\S]*?<\/entry>/g) || [];
+        const mediaItems: MediaItem[] = [];
+
+        for (const entry of entries) {
+          const idMatch = /<yt:videoId>([^<]+)<\/yt:videoId>/i.exec(entry);
+          const titleMatch = /<title>([^<]+)<\/title>/i.exec(entry);
+          const publishedMatch = /<published>([^<]+)<\/published>/i.exec(entry);
+          const descMatch = /<media:description>([\s\S]*?)<\/media:description>/i.exec(entry);
+
+          if (!idMatch?.[1] || !titleMatch?.[1]) continue;
+
+          const videoId = idMatch[1].trim();
+          const rawTitle = decodeXmlEntities(titleMatch[1]);
+          const rawDesc = descMatch?.[1] ? decodeXmlEntities(descMatch[1]) : "";
+
+          let formattedDate = "";
+          if (publishedMatch?.[1]) {
+            try {
+              const d = new Date(publishedMatch[1]);
+              formattedDate = d.toLocaleDateString("en-US", {
+                year: "numeric",
+                month: "short",
+                timeZone: "America/Chicago",
+              });
+            } catch {
+              // Ignore date parsing failure
+            }
+          }
+
+          mediaItems.push({
+            id: `yt-${videoId}`,
+            title: rawTitle,
+            subtitle: formattedDate ? `Kantorei · Published ${formattedDate}` : "Kantorei MN",
+            youtubeUrl: `https://www.youtube.com/watch?v=${videoId}`,
+            category: "Featured Recording",
+            description: rawDesc ? `${rawDesc.slice(0, 180)}…` : undefined,
+          });
+        }
+
+        return mediaItems;
+      },
+      locals
+    );
+  } catch (err) {
+    console.warn("[YouTube RSS] Error fetching channel media:", err);
+    return [];
+  }
 }
 
 function extractInstagramEmbedUrl(rawUrl: string): {
@@ -166,43 +174,9 @@ const FALLBACK_KANTOREI_SHORTCODES = [
 ];
 
 /**
- * Fetches recent Instagram post shortcodes for @kantorei_mn directly from Instagram.
- * Cached for 1 hour with Cloudflare Cache API / in-memory fallback.
+ * Resolves curated Instagram post cards from Config.Instagram_Posts or curated fallback shortcodes
+ * without blocking SSR on fragile live Instagram HTML scraping.
  */
-async function fetchRecentInstagramShortcodes(
-  profileUrl: string = "https://www.instagram.com/kantorei_mn/"
-): Promise<string[]> {
-  return cachedFetchJson("instagram_shortcodes", 3600, async () => {
-    try {
-      const res = await fetch(profileUrl, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          Accept:
-            "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-          "Accept-Language": "en-US,en;q=0.9",
-          "Sec-Fetch-Dest": "document",
-          "Sec-Fetch-Mode": "navigate",
-          "Sec-Fetch-Site": "none",
-        },
-      });
-      if (!res.ok) return FALLBACK_KANTOREI_SHORTCODES;
-
-      const html = await res.text();
-      const codeMatches = [...html.matchAll(/"code":"([A-Za-z0-9_-]+)"/g)]
-        .map((m) => m[1])
-        .filter((code): code is string => typeof code === "string");
-      const validCodes = [...new Set(codeMatches)].filter(
-        (code) => code.length >= 10 && code.length <= 15 && code !== "en_US"
-      );
-
-      return validCodes.length > 0 ? validCodes : FALLBACK_KANTOREI_SHORTCODES;
-    } catch {
-      return FALLBACK_KANTOREI_SHORTCODES;
-    }
-  });
-}
-
 export async function getInstagramShowcase(config?: {
   Instagram_URL?: string;
   Instagram_Posts?: string;
@@ -212,7 +186,6 @@ export async function getInstagramShowcase(config?: {
   const handleMatch = /instagram\.com\/([^/?#]+)/i.exec(profileUrl);
   const handle = handleMatch ? `@${handleMatch[1]}` : "@kantorei_mn";
 
-  // If board configured specific Instagram post/reel URLs in the Choir Sheet Config tab
   if (config?.Instagram_Posts) {
     const customUrls = config.Instagram_Posts.split(/[\n,]+/)
       .map((u) => u.trim())
@@ -242,10 +215,7 @@ export async function getInstagramShowcase(config?: {
     }
   }
 
-  // Fetch the latest published posts directly from @kantorei_mn
-  const shortcodes = await fetchRecentInstagramShortcodes(profileUrl);
-
-  const posts: InstagramPostCard[] = shortcodes.slice(0, 6).map((code) => ({
+  const posts: InstagramPostCard[] = FALLBACK_KANTOREI_SHORTCODES.slice(0, 6).map((code) => ({
     id: `ig-${code}`,
     shortcode: code,
     url: `https://www.instagram.com/p/${code}/`,

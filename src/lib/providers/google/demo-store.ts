@@ -1,5 +1,6 @@
 import type { BulletinMessage, RepertoirePiece, SheetWarning, Singer } from "../../../types/portal";
 import type {
+  AuditionSubmissionRecord,
   BoardMember,
   ConcertEvent,
   GivingTier,
@@ -41,6 +42,7 @@ export interface DemoStore {
   warnings: SheetWarning[];
   seatingCharts: SeatingChart[];
   messages: BulletinMessage[];
+  auditions: AuditionSubmissionRecord[];
 }
 
 export const demoStore: DemoStore = {
@@ -58,4 +60,5 @@ export const demoStore: DemoStore = {
   repertoire: demoRepertoire,
   warnings: [],
   seatingCharts: demoSeatingCharts,
+  auditions: [],
 };

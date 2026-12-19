@@ -6,15 +6,22 @@ const isSignedIn = Boolean(Astro.locals.singer);
 ---
 
 <PublicLayout title="Score Not Found (404)" noindex={true}>
-  <div class="relative flex min-h-[70vh] items-center justify-center px-4 pt-28 pb-16 sm:px-6 sm:pt-36 sm:pb-20 lg:px-8">
+  <!-- Dark header backdrop so the fixed white Navbar remains clearly legible -->
+  <div class="bg-[#0B131E] pt-24 pb-8 sm:pt-28 sm:pb-10" aria-hidden="true">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="h-px w-full bg-white/10"></div>
+    </div>
+  </div>
+
+  <div class="relative flex min-h-[65vh] items-center justify-center px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
     <div class="w-full max-w-xl text-center">
       <!-- Musical measure rest badge -->
       <div class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 ring-8 ring-amber-500/5">
-        <Music2 className="h-10 w-10 animate-pulse motion-reduce:animate-none text-amber-600" />
+        <Music2 className="h-10 w-10 animate-pulse motion-reduce:animate-none text-amber-600" aria-hidden="true" />
       </div>
 
-      <p class="mt-6 text-sm font-semibold uppercase tracking-wider text-amber-700">404 Error</p>
-      <h1 class="mt-2 font-serif text-4xl font-bold tracking-tight text-navy-950 sm:text-5xl">
+      <p class="mt-6 text-sm font-semibold uppercase tracking-wider text-amber-800">404 Error</p>
+      <h1 class="mt-2 font-editorial text-4xl font-bold tracking-tight text-navy-950 sm:text-5xl">
         Score Not Found
       </h1>
       <p class="mx-auto mt-4 max-w-md text-base leading-relaxed text-zinc-600">
@@ -24,39 +31,38 @@ const isSignedIn = Boolean(Astro.locals.singer);
       <div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
         <a
           href="/"
-          class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-navy-950 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-navy-900 sm:w-auto"
+          class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-navy-950 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-navy-900 sm:w-auto"
         >
-          <Home className="h-4 w-4" />
+          <Home className="h-4 w-4" aria-hidden="true" />
           Return Home
         </a>
 
         {isSignedIn ? (
           <a
             href="/portal"
-            class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-zinc-50 sm:w-auto"
+            class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-zinc-50 sm:w-auto"
           >
-            <LogIn className="h-4 w-4 text-amber-600" />
+            <LogIn className="h-4 w-4 text-copper-600" aria-hidden="true" />
             Singer Portal
           </a>
         ) : (
           <a
             href="/login"
-            class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-zinc-50 sm:w-auto"
+            class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-zinc-50 sm:w-auto"
           >
-            <LogIn className="h-4 w-4 text-amber-600" />
+            <LogIn className="h-4 w-4 text-copper-600" aria-hidden="true" />
             Singer Login
           </a>
         )}
 
         <a
           href="/concerts"
-          class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-zinc-50 sm:w-auto"
+          class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-zinc-50 sm:w-auto"
         >
-          <Calendar className="h-4 w-4 text-zinc-500" />
-          Concerts & Tickets
+          <Calendar className="h-4 w-4 text-zinc-500" aria-hidden="true" />
+          Concerts &amp; Tickets
         </a>
       </div>
     </div>
   </div>
 </PublicLayout>
-

@@ -22,6 +22,7 @@ async function resolveEventPageToWidgetUrl(eventPageUrl: string): Promise<string
   try {
     const res = await fetch(eventPageUrl, {
       headers: { Accept: "text/html" },
+      signal: AbortSignal.timeout(6_000),
     });
     if (res.ok) {
       const html = decodeBasicHtmlEntities(await res.text());

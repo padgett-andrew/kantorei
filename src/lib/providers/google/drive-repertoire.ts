@@ -5,7 +5,6 @@ import { fetchWithRetry, getGoogleAccessToken } from "./client";
 import { demoStore } from "./demo-store";
 import { getDriveFileMetadata } from "./drive-docs";
 import { getPortalConfig } from "./sheets-config";
-import { getConcerts } from "./sheets-public";
 import { type ConfiguredFolderTarget, parseRepertoireFolderTargets } from "./workspace-links";
 
 interface DriveFileItem {
@@ -255,7 +254,7 @@ async function scanConcertRootFolder(
 }
 
 export async function getRepertoire(locals?: App.Locals): Promise<RepertoirePiece[]> {
-  const [config, concerts] = await Promise.all([getPortalConfig(locals), getConcerts(locals)]);
+  const config = await getPortalConfig(locals);
   const targets = parseRepertoireFolderTargets(config);
 
   if (!hasGoogleServiceAccount(locals) || targets.length === 0) {
@@ -268,50 +267,53 @@ export async function getRepertoire(locals?: App.Locals): Promise<RepertoirePiec
     return [];
   }
 
-  const activeConcertTitle =
-    concerts.find((c) => c.status === "On_Sale" || c.status === "Upcoming")?.title ||
-    "Concert Repertoire";
+  const activeConcertTitle = config.Current_Program_Title?.trim() || "Concert Repertoire";
 
-  return cachedFetchJson("music", 300, async () => {
-    const groups = await Promise.all(
-      targets.map((target, idx) =>
-        scanConcertRootFolder(
-          target,
-          idx === 0 ? activeConcertTitle : `Concert Program ${idx + 1}`,
-          targets.length,
-          locals
+  return cachedFetchJson(
+    "music",
+    300,
+    async () => {
+      const groups = await Promise.all(
+        targets.map((target, idx) =>
+          scanConcertRootFolder(
+            target,
+            idx === 0 ? activeConcertTitle : `Concert Program ${idx + 1}`,
+            targets.length,
+            locals
+          )
         )
-      )
-    );
-    const flat = groups.flat();
+      );
+      const flat = groups.flat();
 
-    const extraDocId = extractGoogleId(
-      config.Director_Notes_Doc_ID || config.Repertoire_Notes_Doc_ID || ""
-    );
-    if (extraDocId && extraDocId !== "DEMO" && !extraDocId.startsWith("PASTE_")) {
-      const alreadyPresent = flat.some((p) => p.files.some((f) => f.id === extraDocId));
-      if (!alreadyPresent) {
-        try {
-          const meta = await getDriveFileMetadata(extraDocId, locals);
-          const docInfo = isSupportedDocItem(meta.mimeType, meta.name);
-          if (docInfo.isDoc && flat[0]) {
-            flat[0].files.unshift({
-              id: meta.id,
-              name: meta.name,
-              mimeType: meta.mimeType,
-              sizeBytes: meta.size,
-              isPdf: false,
-              isAudio: false,
-              isDoc: true,
-              canExportPdf: docInfo.canExportPdf || undefined,
-            });
+      const extraDocId = extractGoogleId(
+        config.Director_Notes_Doc_ID || config.Repertoire_Notes_Doc_ID || ""
+      );
+      if (extraDocId && extraDocId !== "DEMO" && !extraDocId.startsWith("PASTE_")) {
+        const alreadyPresent = flat.some((p) => p.files.some((f) => f.id === extraDocId));
+        if (!alreadyPresent) {
+          try {
+            const meta = await getDriveFileMetadata(extraDocId, locals);
+            const docInfo = isSupportedDocItem(meta.mimeType, meta.name);
+            if (docInfo.isDoc && flat[0]) {
+              flat[0].files.unshift({
+                id: meta.id,
+                name: meta.name,
+                mimeType: meta.mimeType,
+                sizeBytes: meta.size,
+                isPdf: false,
+                isAudio: false,
+                isDoc: true,
+                canExportPdf: docInfo.canExportPdf || undefined,
+              });
+            }
+          } catch {
+            // Ignore invalid or unshared optional doc ID
           }
-        } catch {
-          // Ignore invalid or unshared optional doc ID
         }
       }
-    }
 
-    return flat;
-  });
+      return flat;
+    },
+    locals
+  );
 }

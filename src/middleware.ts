@@ -1,10 +1,9 @@
 import { defineMiddleware } from "astro:middleware";
 import { hasRole, resolveAuthenticatedSinger } from "./lib/auth";
-import { setActiveCacheOrigin } from "./lib/cache";
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
-  setActiveCacheOrigin(context.url.origin);
+  context.locals.requestOrigin = context.url.origin;
 
   // Skip static assets quickly
   if (

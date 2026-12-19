@@ -1,6 +1,7 @@
 import { formatVoicePartLabel, type VoicePart } from "../../../types/portal";
 import type { PortalConfig } from "../../../types/public";
-import { escapeHtml, resolveResendConfig } from "./email-transport";
+import { getEnvironmentMode, isSandboxSheetMode } from "../../env";
+import { escapeHtml, isUnconfiguredResendKey, resolveResendConfig } from "./email-transport";
 
 export interface AuditionEmailInput {
   name: string;
@@ -13,7 +14,16 @@ export interface AuditionEmailInput {
   locals?: App.Locals;
 }
 
-export async function sendAuditionSubmissionEmail(input: AuditionEmailInput): Promise<void> {
+export interface AuditionEmailResult {
+  delivered: boolean;
+  sandboxMode: boolean;
+  applicantConfirmationSent: boolean;
+  error?: string;
+}
+
+export async function sendAuditionSubmissionEmail(
+  input: AuditionEmailInput
+): Promise<AuditionEmailResult> {
   const { name, email, phone, voicePart, preparedSelection, experience, config, locals } = input;
   const choirName = config.Choir_Name || "Kantorei";
   const conductorEmail =
@@ -25,8 +35,24 @@ export async function sendAuditionSubmissionEmail(input: AuditionEmailInput): Pr
     sandboxOverride,
   } = resolveResendConfig(config, locals, "Kantorei Portal <onboarding@resend.dev>");
 
-  if (!resendApiKey || resendApiKey === "re_123456789") {
-    return;
+  if (isUnconfiguredResendKey(resendApiKey)) {
+    if (isSandboxSheetMode(locals) || getEnvironmentMode(locals) !== "production") {
+      console.info(
+        `[Audition Email Sandbox] Applicant: ${name} (${voicePart}) -> ${conductorEmail}`
+      );
+      return {
+        delivered: false,
+        sandboxMode: true,
+        applicantConfirmationSent: false,
+      };
+    }
+    console.error("[Audition Email] RESEND_API_KEY is not configured in production.");
+    return {
+      delivered: false,
+      sandboxMode: false,
+      applicantConfirmationSent: false,
+      error: "Email delivery service is not configured.",
+    };
   }
 
   const isOnboardingFrom = fromEmail.toLowerCase().includes("onboarding@resend.dev");
@@ -46,12 +72,13 @@ export async function sendAuditionSubmissionEmail(input: AuditionEmailInput): Pr
        </div>`
     : "";
 
-  await fetch("https://api.resend.com/emails", {
+  const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${resendApiKey}`,
       "Content-Type": "application/json",
     },
+    signal: AbortSignal.timeout(8_000),
     body: JSON.stringify({
       from: fromEmail,
       to: [destination],
@@ -81,4 +108,21 @@ export async function sendAuditionSubmissionEmail(input: AuditionEmailInput): Pr
       `,
     }),
   });
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => "");
+    console.error(`[Audition Email] Resend HTTP ${res.status}:`, errBody.slice(0, 300));
+    return {
+      delivered: false,
+      sandboxMode: false,
+      applicantConfirmationSent: false,
+      error: `Email delivery failed (HTTP ${res.status}).`,
+    };
+  }
+
+  return {
+    delivered: true,
+    sandboxMode: isOnboardingFrom,
+    applicantConfirmationSent: false,
+  };
 }

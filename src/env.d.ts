@@ -9,6 +9,7 @@ declare global {
     interface Locals extends CloudflareRuntime {
       singer?: Singer;
       isDevPreview?: boolean;
+      requestOrigin?: string;
     }
   }
 }

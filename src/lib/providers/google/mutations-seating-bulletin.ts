@@ -10,6 +10,8 @@ import { isSandboxSheetMode } from "../../env";
 import {
   appendSheetValues,
   ConflictError,
+  ensureSheetTab,
+  isMissingSheetTabError,
   NotFoundError,
   padRow,
   readSheetValues,
@@ -17,6 +19,31 @@ import {
 } from "./client";
 import { demoStore } from "./demo-store";
 import { getBulletinMessages } from "./sheets-operations";
+
+const SEATING_CHARTS_HEADERS = [
+  "Chart_ID",
+  "Season",
+  "Concert_Slug",
+  "Title",
+  "Description",
+  "Status",
+  "Layout_JSON",
+  "Created_At",
+  "Updated_At",
+];
+
+const MESSAGES_HEADERS = [
+  "Message_ID",
+  "Timestamp",
+  "From_Name",
+  "From_Email",
+  "Subject",
+  "Body_Text",
+  "Category",
+  "Pinned",
+  "Status",
+  "Thread_ID",
+];
 
 export async function upsertSeatingChart(params: {
   chart: Partial<SeatingChart> & { title: string; season: string };
@@ -53,100 +80,59 @@ export async function upsertSeatingChart(params: {
     } else {
       demoStore.seatingCharts.unshift(normalized);
     }
-    await invalidateCacheTag("seating_charts");
+    await invalidateCacheTag("seating_charts", locals);
     return normalized;
   }
 
-  // Google Sheets live mode
+  // Google Sheets live mode: only initialize a missing Seating_Charts tab on explicit missing-tab 400 error.
+  // Never catch ConflictError or transient read/write errors and overwrite existing Row 2 data.
+  let allRows: string[][];
   try {
-    const allRows = await readSheetValues("Seating_Charts!A1:I", locals);
-    const headerRow = allRows[0] || [];
-    const rows = allRows.slice(1);
-    const matchIdx = rows.findIndex((r) => (r[0] ?? "").trim() === normalized.id);
-
-    if (mode === "create" && matchIdx >= 0) {
-      throw new ConflictError(`A seating chart with ID "${normalized.id}" already exists.`);
-    }
-
-    const layoutJson = JSON.stringify(normalized.rows);
-    const rowValues = [
-      normalized.id,
-      normalized.season,
-      normalized.concertSlug || "",
-      normalized.title,
-      normalized.description || "",
-      normalized.status,
-      layoutJson,
-      matchIdx >= 0 ? rows[matchIdx]?.[7] || normalized.createdAt : normalized.createdAt,
-      normalized.updatedAt,
-    ];
-
-    if (matchIdx >= 0) {
-      const freshRowIndex = matchIdx + 2;
-      await writeSheetValues(
-        `Seating_Charts!A${freshRowIndex}:I${freshRowIndex}`,
-        [rowValues],
-        locals
-      );
-    } else {
-      if (allRows.length === 0 || headerRow.length === 0) {
-        await writeSheetValues(
-          "Seating_Charts!A1:I1",
-          [
-            [
-              "Chart_ID",
-              "Season",
-              "Concert_Slug",
-              "Title",
-              "Description",
-              "Status",
-              "Layout_JSON",
-              "Created_At",
-              "Updated_At",
-            ],
-          ],
-          locals
-        );
-      }
-      await appendSheetValues("Seating_Charts!A:I", [rowValues], locals);
-    }
+    allRows = await readSheetValues("Seating_Charts!A1:I", locals);
   } catch (err) {
-    try {
-      const layoutJson = JSON.stringify(normalized.rows);
-      await writeSheetValues(
-        "Seating_Charts!A1:I2",
-        [
-          [
-            "Chart_ID",
-            "Season",
-            "Concert_Slug",
-            "Title",
-            "Description",
-            "Status",
-            "Layout_JSON",
-            "Created_At",
-            "Updated_At",
-          ],
-          [
-            normalized.id,
-            normalized.season,
-            normalized.concertSlug || "",
-            normalized.title,
-            normalized.description || "",
-            normalized.status,
-            layoutJson,
-            normalized.createdAt,
-            normalized.updatedAt,
-          ],
-        ],
-        locals
-      );
-    } catch {
+    if (!isMissingSheetTabError(err)) {
       throw err;
     }
+    await ensureSheetTab("Seating_Charts", SEATING_CHARTS_HEADERS, locals);
+    allRows = [SEATING_CHARTS_HEADERS];
   }
 
-  await invalidateCacheTag("seating_charts");
+  const headerRow = allRows[0] || [];
+  const rows = allRows.slice(1);
+  const matchIdx = rows.findIndex((r) => (r[0] ?? "").trim() === normalized.id);
+
+  if (mode === "create" && matchIdx >= 0) {
+    throw new ConflictError(`A seating chart with ID "${normalized.id}" already exists.`);
+  }
+
+  const layoutJson = JSON.stringify(normalized.rows);
+  const rowValues = [
+    normalized.id,
+    normalized.season,
+    normalized.concertSlug || "",
+    normalized.title,
+    normalized.description || "",
+    normalized.status,
+    layoutJson,
+    matchIdx >= 0 ? rows[matchIdx]?.[7] || normalized.createdAt : normalized.createdAt,
+    normalized.updatedAt,
+  ];
+
+  if (matchIdx >= 0) {
+    const freshRowIndex = matchIdx + 2;
+    await writeSheetValues(
+      `Seating_Charts!A${freshRowIndex}:I${freshRowIndex}`,
+      [rowValues],
+      locals
+    );
+  } else {
+    if (allRows.length === 0 || headerRow.length === 0) {
+      await writeSheetValues("Seating_Charts!A1:I1", [SEATING_CHARTS_HEADERS], locals);
+    }
+    await appendSheetValues("Seating_Charts!A:I", [rowValues], locals);
+  }
+
+  await invalidateCacheTag("seating_charts", locals);
   return normalized;
 }
 
@@ -160,7 +146,7 @@ export async function deleteSeatingChart(params: {
     const idx = demoStore.seatingCharts.findIndex((c) => c.id === chartId);
     if (idx === -1) throw new NotFoundError(`Seating chart with ID "${chartId}" not found.`);
     demoStore.seatingCharts.splice(idx, 1);
-    await invalidateCacheTag("seating_charts");
+    await invalidateCacheTag("seating_charts", locals);
     return { ok: true, chartId };
   }
 
@@ -178,7 +164,7 @@ export async function deleteSeatingChart(params: {
     locals
   );
 
-  await invalidateCacheTag("seating_charts");
+  await invalidateCacheTag("seating_charts", locals);
   return { ok: true, chartId };
 }
 
@@ -238,7 +224,7 @@ export async function appendBulletinMessage(params: {
     } else {
       demoStore.messages.unshift(message);
     }
-    await invalidateCacheTag("messages");
+    await invalidateCacheTag("messages", locals);
     return message;
   }
 
@@ -256,26 +242,16 @@ export async function appendBulletinMessage(params: {
   ];
 
   try {
-    const allRows = await readSheetValues("Messages!A1:J", locals).catch(() => []);
+    let allRows: string[][];
+    try {
+      allRows = await readSheetValues("Messages!A1:J", locals);
+    } catch (err) {
+      if (!isMissingSheetTabError(err)) throw err;
+      await ensureSheetTab("Messages", MESSAGES_HEADERS, locals);
+      allRows = [MESSAGES_HEADERS];
+    }
     if (allRows.length === 0) {
-      await writeSheetValues(
-        "Messages!A1:J1",
-        [
-          [
-            "Message_ID",
-            "Timestamp",
-            "From_Name",
-            "From_Email",
-            "Subject",
-            "Body_Text",
-            "Category",
-            "Pinned",
-            "Status",
-            "Thread_ID",
-          ],
-        ],
-        locals
-      ).catch(() => {});
+      await writeSheetValues("Messages!A1:J1", [MESSAGES_HEADERS], locals);
     }
     await appendSheetValues("Messages!A:J", [rowValues], locals);
   } catch (err) {
@@ -283,7 +259,7 @@ export async function appendBulletinMessage(params: {
     throw err;
   }
 
-  await invalidateCacheTag("messages");
+  await invalidateCacheTag("messages", locals);
   return message;
 }
 
@@ -314,7 +290,7 @@ export async function updateBulletinMessageStatus(params: {
       if (status === "Pinned") msg.pinned = true;
       if (status === "Published" && pinned === undefined) msg.pinned = false;
     }
-    await invalidateCacheTag("messages");
+    await invalidateCacheTag("messages", locals);
     return msg;
   }
 
@@ -323,16 +299,18 @@ export async function updateBulletinMessageStatus(params: {
   const matchIdx = rows.findIndex((r) => (r[0] ?? "").trim() === id);
 
   if (matchIdx === -1) {
-    // Check if it's one of the built-in default dispatches before the sheet tab was populated
-    const demoFallback = (demoStore.messages || []).find((m) => m.id === id);
-    if (demoFallback) {
-      const nextPinned = typeof pinned === "boolean" ? pinned : demoFallback.pinned;
-      const nextStatus = status || (nextPinned ? "Pinned" : "Published");
-      return appendBulletinMessage({
-        ...demoFallback,
-        pinned: nextPinned,
-        locals,
-      }).then((created) => ({ ...created, status: nextStatus }));
+    // Only allow seeding built-in demo messages in local development
+    if (import.meta.env.DEV) {
+      const demoFallback = (demoStore.messages || []).find((m) => m.id === id);
+      if (demoFallback) {
+        const nextPinned = typeof pinned === "boolean" ? pinned : demoFallback.pinned;
+        const nextStatus = status || (nextPinned ? "Pinned" : "Published");
+        return appendBulletinMessage({
+          ...demoFallback,
+          pinned: nextPinned,
+          locals,
+        }).then((created) => ({ ...created, status: nextStatus }));
+      }
     }
     throw new NotFoundError(`Bulletin message "${id}" not found.`);
   }
@@ -351,7 +329,7 @@ export async function updateBulletinMessageStatus(params: {
     locals
   );
 
-  await invalidateCacheTag("messages");
+  await invalidateCacheTag("messages", locals);
   const updatedList = await getBulletinMessages(locals);
   const found = updatedList.find((m) => m.id === id);
   return (

@@ -109,7 +109,25 @@ describe("schemas validation", () => {
       expect(parsed.date).toBe("2026-11-10");
       expect(parsed.type).toBe("Rehearsal");
       expect(parsed.title).toBe("Tuesday Call");
+      expect(parsed.snack1Name).toBe("Alice");
+      expect(parsed.snack2Name).toBe("Bob");
       expect(parsed.notes).toBe("Focus on movements 1-3");
+    });
+
+    it("never copies Location or snack names into notes when Col K is omitted", () => {
+      const shortRow = [
+        "reh-2026-11-17",
+        "2026-11-17",
+        "7:00 PM - 9:30 PM",
+        "Rehearsal",
+        "Sunday Rehearsal",
+        "Main Sanctuary",
+      ];
+
+      const parsed = ScheduleRowSchema.parse(shortRow);
+      expect(parsed.location).toBe("Main Sanctuary");
+      expect(parsed.notes).toBe("");
+      expect(parsed.snack1Name).toBe("");
     });
   });
 

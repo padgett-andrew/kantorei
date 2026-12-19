@@ -76,7 +76,7 @@ export async function upsertRosterSinger(params: {
     await appendSheetValues("Roster!A:G", [rowValues], locals);
   }
 
-  await invalidateCacheTag("roster");
+  await invalidateCacheTag("roster", locals);
   return normalized;
 }
 
@@ -180,7 +180,10 @@ export async function upsertScheduleEvent(params: {
     await appendSheetValues("Schedule!A:K", [rowValues], locals);
   }
 
-  await invalidateCacheTag("schedule");
+  await Promise.all([
+    invalidateCacheTag("schedule:gcal", locals),
+    invalidateCacheTag("schedule:sheet", locals),
+  ]);
   return normalized;
 }
 
@@ -211,6 +214,9 @@ export async function deleteScheduleEvent(params: {
     locals
   );
 
-  await invalidateCacheTag("schedule");
+  await Promise.all([
+    invalidateCacheTag("schedule:gcal", locals),
+    invalidateCacheTag("schedule:sheet", locals),
+  ]);
   return { ok: true, eventId };
 }

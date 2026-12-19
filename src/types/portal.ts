@@ -52,6 +52,7 @@ export interface Singer {
 
 export interface SheetWarning {
   tab:
+    | "Config"
     | "Roster"
     | "Schedule"
     | "Absences"

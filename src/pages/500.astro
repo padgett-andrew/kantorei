@@ -1,5 +1,5 @@
 ---
-import PublicLayout from '../layouts/PublicLayout.astro';
+import '../styles/global.css';
 import { AlertTriangle, Home, RefreshCw } from 'lucide-react';
 
 interface Props {
@@ -8,48 +8,88 @@ interface Props {
 
 const { error } = Astro.props;
 const errorMessage = error instanceof Error ? error.message : 'An unexpected server error occurred.';
+const retryHref = `${Astro.url.pathname}${Astro.url.search}` || '/';
+
+console.error(
+  JSON.stringify({
+    level: 'error',
+    event: 'ssr_500',
+    path: Astro.url.pathname,
+    message: errorMessage,
+    timestamp: new Date().toISOString(),
+  }),
+);
 ---
 
-<PublicLayout title="Intermission (500)" noindex={true}>
-  <div class="relative flex min-h-[70vh] items-center justify-center px-4 pt-28 pb-16 sm:px-6 sm:pt-36 sm:pb-20 lg:px-8">
-    <div class="w-full max-w-xl text-center">
-      <div class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-500/10 text-red-600 ring-8 ring-red-500/5">
-        <AlertTriangle className="h-10 w-10 text-red-600" />
-      </div>
-
-      <p class="mt-6 text-sm font-semibold uppercase tracking-wider text-red-700">Unexpected Pause</p>
-      <h1 class="mt-2 font-serif text-4xl font-bold tracking-tight text-navy-950 sm:text-5xl">
-        Intermission
-      </h1>
-      <p class="mx-auto mt-4 max-w-md text-base leading-relaxed text-zinc-600">
-        We encountered a momentary dissonance while loading this page. Our choir bots have been notified.
-      </p>
-
-      {import.meta.env.DEV && (
-        <div class="mx-auto mt-6 max-w-lg rounded-xl border border-red-200 bg-red-50/50 p-4 text-left font-mono text-xs text-red-900 overflow-x-auto">
-          <p class="font-bold text-red-950">Development Diagnostic:</p>
-          <p class="mt-1 whitespace-pre-wrap">{errorMessage}</p>
-        </div>
-      )}
-
-      <div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#0d1826" />
+    <title>Temporary Pause (500) | Kantorei</title>
+  </head>
+  <body class="flex min-h-screen flex-col bg-[#FAF7F2] text-zinc-900 antialiased">
+    <header class="bg-navy-950 text-white border-b border-white/10">
+      <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
         <a
           href="/"
-          class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-navy-950 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-navy-900 sm:w-auto"
+          class="inline-flex min-h-[44px] items-center font-editorial text-2xl font-bold tracking-tight text-white transition hover:text-gold-300"
         >
-          <Home className="h-4 w-4" />
-          Return Home
+          Kantorei
         </a>
-
-        <button
-          onclick="window.location.reload()"
-          class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-zinc-50 sm:w-auto"
-        >
-          <RefreshCw className="h-4 w-4 text-zinc-500" />
-          Try Again
-        </button>
+        <nav aria-label="Error recovery navigation" class="flex items-center gap-4 text-sm font-medium">
+          <a href="/concerts" class="inline-flex min-h-[44px] items-center text-ivory-50/90 transition hover:text-white">
+            Concerts
+          </a>
+          <a href="/portal" class="inline-flex min-h-[44px] items-center text-ivory-50/90 transition hover:text-white">
+            Singer Portal
+          </a>
+        </nav>
       </div>
-    </div>
-  </div>
-</PublicLayout>
+    </header>
 
+    <main class="flex flex-1 items-center justify-center px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+      <div class="w-full max-w-xl text-center">
+        <div class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-500/10 text-red-600 ring-8 ring-red-500/5">
+          <AlertTriangle className="h-10 w-10 text-red-600" aria-hidden="true" />
+        </div>
+
+        <p class="mt-6 text-sm font-semibold uppercase tracking-wider text-red-700">Unexpected Pause</p>
+        <h1 class="mt-2 font-editorial text-4xl font-bold tracking-tight text-navy-950 sm:text-5xl">
+          Temporary Service Interruption
+        </h1>
+        <p class="mx-auto mt-4 max-w-md text-base leading-relaxed text-zinc-600">
+          We ran into a temporary issue loading this page. Please try again in a moment, or return to the home page.
+        </p>
+
+        {import.meta.env.DEV && (
+          <div class="mx-auto mt-6 max-w-lg overflow-x-auto rounded-xl border border-red-200 bg-red-50/50 p-4 text-left font-mono text-xs text-red-900">
+            <p class="font-bold text-red-950">Development Diagnostic:</p>
+            <p class="mt-1 whitespace-pre-wrap">{errorMessage}</p>
+          </div>
+        )}
+
+        <div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <a
+            href="/"
+            class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-navy-950 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-navy-900 sm:w-auto"
+          >
+            <Home className="h-4 w-4" aria-hidden="true" />
+            Return Home
+          </a>
+
+          <a
+            href={retryHref}
+            class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-zinc-50 sm:w-auto"
+          >
+            <RefreshCw className="h-4 w-4 text-zinc-500" aria-hidden="true" />
+            Try Again
+          </a>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

@@ -29,6 +29,7 @@ export default function AuditionForm({
 
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [confirmationEmailSent, setConfirmationEmailSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Body scroll lock & ESC key listener for modal
@@ -69,12 +70,18 @@ export default function AuditionForm({
         }),
       });
 
-      const data = (await res.json()) as { ok?: boolean; error?: string; message?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+        confirmationEmailSent?: boolean;
+      };
 
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Failed to submit audition inquiry.");
       }
 
+      setConfirmationEmailSent(Boolean(data.confirmationEmailSent));
       setSubmitted(true);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Network error submitting form.";
@@ -241,8 +248,12 @@ export default function AuditionForm({
                     materials and be in touch regarding upcoming audition calls!
                   </p>
                   <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-5 py-2 text-xs font-semibold text-stone-600">
-                    <Sparkles className="h-4 w-4 text-gold-500" />
-                    <span>A confirmation note has been dispatched to {email}.</span>
+                    <Sparkles className="h-4 w-4 text-copper-600" />
+                    <span>
+                      {confirmationEmailSent
+                        ? `A confirmation email has been sent to ${email}.`
+                        : `Our artistic team will follow up with you at ${email}.`}
+                    </span>
                   </div>
                   <div className="mt-8">
                     <button

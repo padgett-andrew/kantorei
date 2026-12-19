@@ -1,4 +1,5 @@
 import type { SheetWarning } from "../../../types/portal";
+import { getPortalConfigWithWarnings } from "./sheets-config";
 import {
   getAbsencesWithWarnings,
   getBulletinMessagesWithWarnings,
@@ -15,7 +16,8 @@ import {
 } from "./sheets-public";
 
 export async function getAllSheetWarnings(locals?: App.Locals): Promise<SheetWarning[]> {
-  const [r, s, a, c, m, sc, b, l, gt, msg] = await Promise.all([
+  const [cfg, r, s, a, c, m, sc, b, l, gt, msg] = await Promise.all([
+    getPortalConfigWithWarnings(locals),
     getRosterWithWarnings(locals),
     getScheduleWithWarnings(locals),
     getAbsencesWithWarnings(locals),
@@ -28,6 +30,7 @@ export async function getAllSheetWarnings(locals?: App.Locals): Promise<SheetWar
     getBulletinMessagesWithWarnings(locals),
   ]);
   return [
+    ...cfg.warnings,
     ...r.warnings,
     ...s.warnings,
     ...a.warnings,
