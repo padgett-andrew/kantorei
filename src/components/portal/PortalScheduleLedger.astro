@@ -44,7 +44,7 @@ const {
     </div>
 
     <div class="flex flex-wrap items-center gap-3">
-      {isAdmin && <CalendarAdminControls client:load calendarId={calendarId} />}
+      {isAdmin && <CalendarAdminControls client:visible calendarId={calendarId} />}
       <span class="text-xs font-medium uppercase tracking-[0.14em] text-stone-500">
         {upcomingEvents.length} {upcomingEvents.length === 1 ? 'Call' : 'Calls'}
       </span>
@@ -104,7 +104,7 @@ const {
                 <span class="font-medium text-navy-950 tabular-nums">{ev.time}</span>
                 <span class="text-stone-300" aria-hidden="true">·</span>
                 <LocationDirectionsButton
-                  client:load
+                  client:visible
                   location={ev.location}
                   variant="inline"
                   className="text-xs sm:text-sm"
@@ -121,7 +121,7 @@ const {
             {/* Action & Sign-Ups Column */}
             <div class="flex flex-wrap items-center justify-between gap-2 sm:col-span-3 sm:flex-col sm:items-end sm:justify-start">
               <QuickLateNoticeModal
-                client:load
+                client:visible
                 eventId={ev.eventId}
                 eventTitle={ev.title}
                 eventDate={ev.date}

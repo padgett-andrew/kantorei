@@ -14,6 +14,7 @@ const [config, mediaItems] = await Promise.all([
 const instagramShowcase = await getInstagramShowcase(config);
 
 const choirName = config.Choir_Name || 'Kantorei';
+const conductorName = config.Conductor_Name || 'our Artistic Director';
 const youtubeChannel = config.YouTube_URL || 'https://www.youtube.com/@kantoreiMN';
 const instagramUrl = config.Instagram_URL || 'https://www.instagram.com/kantorei_mn';
 const facebookUrl = config.Facebook_URL || 'https://www.facebook.com/kantoreimn';
@@ -139,6 +140,8 @@ const remainingVideos = mediaItems.slice(FEATURED_LIMIT);
     <!-- Interactive Media Gallery with Concert Hall Lightbox Theater -->
     <MediaGallery
       client:load
+      choirName={choirName}
+      conductorName={conductorName}
       featuredVideos={featuredVideos}
       remainingVideos={remainingVideos}
       youtubeChannelUrl={youtubeChannel}

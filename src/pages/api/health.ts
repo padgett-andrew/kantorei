@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { extractGoogleId, getEnv, getEnvironmentMode } from "../../lib/env";
+import { extractGoogleId, getAuthSecret, getEnv, getEnvironmentMode } from "../../lib/env";
 import { getGoogleAccessToken } from "../../lib/providers/google/client";
 
 type ServiceCheckStatus = {
@@ -13,6 +13,7 @@ export interface HealthCheckResult {
   timestamp: string;
   environment: string;
   services: {
+    authSecret?: ServiceCheckStatus;
     googleSheets: ServiceCheckStatus;
     googleDrive: ServiceCheckStatus;
     resend: ServiceCheckStatus;
@@ -299,7 +300,22 @@ export const GET: APIRoute = async ({ locals }) => {
   const ttKey = getEnv("TICKET_TAILOR_API_KEY", locals).trim();
   const mailerKey = getEnv("MAILERLITE_API_KEY", locals).trim();
 
-  const cacheKey = `${mode}:${hasLiveSheetId ? "live" : "none"}:${Boolean(driveId)}:${Boolean(resendKey)}:${Boolean(ttKey)}:${Boolean(mailerKey)}`;
+  const authCheck = (() => {
+    try {
+      getAuthSecret(locals);
+      return { result: { status: "ok" } satisfies ServiceCheckStatus, criticalError: false };
+    } catch {
+      return {
+        result: {
+          status: "error",
+          message: allowDemo ? "Missing or weak AUTH_SECRET." : "Auth secret misconfigured.",
+        } satisfies ServiceCheckStatus,
+        criticalError: !allowDemo,
+      };
+    }
+  })();
+
+  const cacheKey = `${mode}:${authCheck.criticalError ? "noauth" : "authok"}:${hasLiveSheetId ? "live" : "none"}:${Boolean(driveId)}:${Boolean(resendKey)}:${Boolean(ttKey)}:${Boolean(mailerKey)}`;
   if (!allowDemo) {
     const cached = healthCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
@@ -347,6 +363,7 @@ export const GET: APIRoute = async ({ locals }) => {
   ]);
 
   const services: HealthCheckResult["services"] = {
+    authSecret: authCheck.result,
     googleSheets: sheetsCheck.result,
     googleDrive: driveCheck.result,
     resend: resendCheck.result,
@@ -354,7 +371,7 @@ export const GET: APIRoute = async ({ locals }) => {
     ...(mailerCheck.result ? { mailerLite: mailerCheck.result } : {}),
   };
 
-  const hasCriticalError = sheetsCheck.criticalError;
+  const hasCriticalError = authCheck.criticalError || sheetsCheck.criticalError;
   const hasDegradedError =
     driveCheck.degraded || resendCheck.degraded || ttCheck.degraded || mailerCheck.degraded;
 

@@ -40,7 +40,15 @@ export default function AudioPlayer({ activeAudio, onClose }: Props) {
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.tagName === "BUTTON" ||
+          target.tagName === "A" ||
+          target.isContentEditable ||
+          Boolean(
+            target.closest('button, a, select, input, textarea, [role="button"], dialog[open]')
+          ))
       ) {
         return;
       }

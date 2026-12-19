@@ -2,8 +2,8 @@ name: Automated Health & Credential Monitor
 
 on:
   schedule:
-    # Run every Monday at 14:00 UTC (8:00 AM Central Time)
-    - cron: "0 14 * * 1"
+    # Run daily at 13:00 UTC (7:00/8:00 AM Central Time) so token/credential expirations alert within 24h
+    - cron: "0 13 * * *"
   workflow_dispatch:
 
 permissions:

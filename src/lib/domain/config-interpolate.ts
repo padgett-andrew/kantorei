@@ -4,7 +4,7 @@ import type { PortalConfig } from "../../types/public";
  * Extracts a clean numeric phone number formatted for tel: links (E.164).
  * Gracefully handles vanity formats like "612-21-SINGS (612-217-4647)".
  */
-function cleanPhoneNumber(phone?: string): string {
+export function cleanPhoneNumber(phone?: string): string {
   if (!phone) return "";
   // Match standard 10-digit US number anywhere in the string (e.g. within parentheses or dashes)
   const standardMatch = phone.match(

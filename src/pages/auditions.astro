@@ -4,10 +4,13 @@ import AuditionForm from '../components/public/AuditionForm';
 import { getEnv } from '../lib/env';
 import { getPortalConfig } from '../lib/providers/google/sheets-config';
 import { getSiteUrl, buildAuditionFaqSchema, buildBreadcrumbsSchema } from '../lib/domain/seo';
+import { resolveCurrentSeason } from '../lib/domain/utils';
 
 const config = await getPortalConfig(Astro.locals);
 
 const choirName = config.Choir_Name || 'Kantorei';
+const conductorName = config.Conductor_Name || 'our Artistic Director';
+const currentSeason = resolveCurrentSeason(config);
 const publicContactEmail = config.Contact_Email || 'info@kantorei.net';
 
 const auditionsBlurb =
@@ -16,7 +19,7 @@ const auditionsBlurb =
 
 const auditionsTimingNote =
   config.Auditions_Timing_Note ||
-  'We hold auditions in the Spring (usually mid-May) and the Fall (mid-August) to fill out a roster of singers for the coming season. Auditions are heard by Artistic Director Adam Reinwald and section leaders, and consist of singing a prepared selection a cappella, some basic musicianship checks, and a brief interview. Inquiries and submissions are warmly welcomed year-round. Come sing with us!';
+  `We hold auditions in the Spring (usually mid-May) and the Fall (mid-August) to fill out a roster of singers for the coming season. Auditions are heard by Artistic Director ${conductorName} and section leaders, and consist of singing a prepared selection a cappella, some basic musicianship checks, and a brief interview. Inquiries and submissions are warmly welcomed year-round. Come sing with us!`;
 
 const auditionsCadence =
   config.Auditions_Rehearsal_Cadence ||
@@ -24,7 +27,7 @@ const auditionsCadence =
 
 const auditionsProcessNote =
   config.Auditions_Process_Note ||
-  'Auditions are heard by Artistic Director Adam Reinwald and section leaders, and consist of singing a prepared selection a cappella, some basic musicianship checks, and a brief interview.';
+  `Auditions are heard by Artistic Director ${conductorName} and section leaders, and consist of singing a prepared selection a cappella, some basic musicianship checks, and a brief interview.`;
 
 const envFormUrl =
   getEnv('PUBLIC_AUDITIONS_GOOGLE_FORM_URL', Astro.locals) ||
@@ -150,14 +153,16 @@ const auditionsStructuredData = [faqSchema, breadcrumbs];
           Submit Your Audition Interest
         </h2>
         <p class="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-zinc-600 sm:text-base">
-          Please fill out the form below to let Artistic Director Adam Reinwald know about your vocal background and interest in {choirName}. We welcome inquiries at any point during the season!
+          Please fill out the form below to let Artistic Director {conductorName} know about your vocal background and interest in {choirName}. We welcome inquiries at any point during the season!
         </p>
       </div>
 
       <div class="mt-8">
         <AuditionForm
-          client:load
+          client:visible
           choirName={choirName}
+          conductorName={conductorName}
+          currentSeason={currentSeason}
           contactEmail={publicContactEmail}
           googleFormUrl={hasCustomForm ? normalizedFormUrl : undefined}
         />
@@ -192,7 +197,7 @@ const auditionsStructuredData = [faqSchema, breadcrumbs];
             What happens during the audition?
           </h3>
           <p class="mt-2 text-sm leading-relaxed text-zinc-600">
-            Auditions are heard by Artistic Director Adam Reinwald and section leaders, and consist of singing a prepared selection a cappella, some basic musicianship checks, and a brief interview.
+            {auditionsProcessNote}
           </p>
         </div>
 

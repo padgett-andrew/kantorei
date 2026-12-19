@@ -4,11 +4,12 @@ import type { MediaItem } from '../../types/public';
 
 interface Props {
   choirName: string;
+  conductorName?: string;
   featuredMedia: MediaItem[];
   youtubeChannelUrl?: string;
 }
 
-const { choirName, featuredMedia, youtubeChannelUrl } = Astro.props;
+const { choirName, conductorName, featuredMedia, youtubeChannelUrl } = Astro.props;
 ---
 
 <section class="border-t border-zinc-200 bg-white py-20">
@@ -42,6 +43,7 @@ const { choirName, featuredMedia, youtubeChannelUrl } = Astro.props;
       <MediaGallery
         client:visible
         choirName={choirName}
+        conductorName={conductorName}
         featuredVideos={featuredMedia}
         youtubeChannelUrl={youtubeChannelUrl}
       />

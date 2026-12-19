@@ -18,32 +18,41 @@ const {
   heroBgImage,
   hasActiveConcerts,
 } = Astro.props;
+
+const posterImage =
+  heroBgImage ||
+  (heroVideo?.videoId
+    ? `https://i.ytimg.com/vi/${heroVideo.videoId}/hqdefault.jpg`
+    : '');
 ---
 
 <section
   class="relative flex min-h-[500px] items-center overflow-hidden bg-[#0B131E] pt-28 pb-14 text-ivory-50 sm:min-h-[560px] sm:pt-36 sm:pb-20 lg:min-h-[620px]"
 >
   {
-    heroVideo?.videoId ? (
+    posterImage && (
       <div class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-        <iframe
-          src={`https://www.youtube-nocookie.com/embed/${heroVideo.videoId}?autoplay=1&mute=1&controls=0&loop=1&playlist=${heroVideo.videoId}&playsinline=1&rel=0&modestbranding=1&disablekb=1&iv_load_policy=3`}
-          title={`${choirName} performance`}
-          allow="autoplay; encrypted-media"
-          class="pointer-events-none select-none absolute top-1/2 left-1/2 aspect-video h-[300%] w-[300%] min-h-full min-w-full -translate-x-1/2 -translate-y-1/2 object-cover opacity-65 filter contrast-105 saturate-100"
-          tabindex="-1"
-          aria-hidden="true"
-        />
-      </div>
-    ) : heroBgImage ? (
-      <div class="absolute inset-0 z-0">
         <img
-          src={heroBgImage}
-          alt={`${choirName} concert`}
-          class="h-full w-full object-cover object-center"
+          src={posterImage}
+          alt={`${choirName} concert performance`}
+          fetchpriority="high"
+          decoding="async"
+          class="h-full w-full object-cover object-center opacity-55"
         />
       </div>
-    ) : null
+    )
+  }
+
+  {
+    heroVideo?.videoId && (
+      <div
+        id="kantorei-hero-video-host"
+        data-video-id={heroVideo.videoId}
+        data-choir-name={choirName}
+        class="pointer-events-none absolute inset-0 z-0 hidden overflow-hidden md:block"
+        aria-hidden="true"
+      />
+    )
   }
 
   <!-- Subtle Editorial Overlays -->
@@ -95,7 +104,7 @@ const {
 
         <a
           href="/media"
-          class="group inline-flex items-center gap-2.5 text-xs sm:text-sm font-medium tracking-wide text-[#E6E1DA] transition-colors duration-200 hover:text-white"
+          class="group inline-flex min-h-[44px] items-center gap-2.5 text-xs sm:text-sm font-medium tracking-wide text-[#E6E1DA] transition-colors duration-200 hover:text-white"
         >
           <span
             class="flex h-7 w-7 items-center justify-center rounded-full border border-white/25 text-white transition-all duration-200 group-hover:border-gold-300 group-hover:bg-gold-500/20 group-hover:text-gold-200"
@@ -111,7 +120,7 @@ const {
           <span
             class="underline decoration-white/30 underline-offset-4 transition-colors group-hover:decoration-gold-300"
           >
-            Watch & listen &rarr;
+            Watch &amp; listen &rarr;
           </span>
         </a>
       </div>
@@ -119,3 +128,35 @@ const {
   </div>
 </section>
 
+<script>
+  (() => {
+    const host = document.getElementById('kantorei-hero-video-host');
+    if (!host) return;
+    const videoId = host.dataset.videoId;
+    const choirName = host.dataset.choirName || 'Kantorei';
+    if (!videoId) return;
+
+    const isDesktop = window.matchMedia('(min-width: 768px)').matches;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    const saveData = Boolean(connection?.saveData);
+
+    if (!isDesktop || prefersReducedMotion || saveData) return;
+
+    const mountAmbientVideo = () => {
+      if (host.childElementCount > 0) return;
+      const iframe = document.createElement('iframe');
+      iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&mute=1&controls=0&loop=1&playlist=${encodeURIComponent(videoId)}&playsinline=1&rel=0&modestbranding=1&disablekb=1&iv_load_policy=3`;
+      iframe.title = `${choirName} performance`;
+      iframe.allow = 'autoplay; encrypted-media';
+      iframe.tabIndex = -1;
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.className =
+        'pointer-events-none select-none absolute top-1/2 left-1/2 aspect-video h-[300%] w-[300%] min-h-full min-w-full -translate-x-1/2 -translate-y-1/2 object-cover opacity-65 filter contrast-105 saturate-100';
+      host.appendChild(iframe);
+    };
+
+    const scheduleIdle = window.requestIdleCallback || ((cb: () => void) => setTimeout(cb, 350));
+    scheduleIdle(mountAmbientVideo);
+  })();
+</script>

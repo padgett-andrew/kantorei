@@ -177,6 +177,7 @@ describe("Public Release Endpoint Hardening", () => {
 
     const locals = makeLocals({
       ENVIRONMENT: "production",
+      AUTH_SECRET: PROD_SECRET,
       GOOGLE_SHEET_ID: "1LiveSpreadsheetIdExample12345",
       GOOGLE_SERVICE_ACCOUNT_EMAIL: "choir-bot@example.iam.gserviceaccount.com",
       GOOGLE_PRIVATE_KEY: "EXAMPLE_PRIVATE_KEY_FIXTURE",
@@ -204,5 +205,24 @@ describe("Public Release Endpoint Hardening", () => {
     const okRes2 = await healthGet({ locals } as unknown as Parameters<typeof healthGet>[0]);
     expect(okRes2.status).toBe(200);
     expect(fetchSpy.mock.calls.length).toBe(callsAfterFirstOk);
+
+    // 3. Missing AUTH_SECRET in production flags unhealthy (503) without leaking secrets
+    const missingAuthLocals = makeLocals({
+      ENVIRONMENT: "production",
+      GOOGLE_SHEET_ID: "1LiveSpreadsheetIdExample12345",
+      GOOGLE_SERVICE_ACCOUNT_EMAIL: "choir-bot@example.iam.gserviceaccount.com",
+      GOOGLE_PRIVATE_KEY: "EXAMPLE_PRIVATE_KEY_FIXTURE",
+    });
+    fetchSpy.mockResolvedValueOnce(new Response('{"spreadsheetId":"ok"}', { status: 200 }));
+    const missingAuthRes = await healthGet({
+      locals: missingAuthLocals,
+    } as unknown as Parameters<typeof healthGet>[0]);
+    expect(missingAuthRes.status).toBe(503);
+    const missingAuthJson = (await missingAuthRes.json()) as {
+      status: string;
+      services: { authSecret?: { status: string } };
+    };
+    expect(missingAuthJson.status).toBe("unhealthy");
+    expect(missingAuthJson.services.authSecret?.status).toBe("error");
   });
 });
