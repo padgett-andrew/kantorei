@@ -93,8 +93,11 @@ export async function upsertSeatingChart(params: {
     if (!isMissingSheetTabError(err)) {
       throw err;
     }
-    await ensureSheetTab("Seating_Charts", SEATING_CHARTS_HEADERS, locals);
-    allRows = [SEATING_CHARTS_HEADERS];
+    const ensured = await ensureSheetTab("Seating_Charts", SEATING_CHARTS_HEADERS, locals);
+    allRows =
+      ensured?.created === false
+        ? await readSheetValues("Seating_Charts!A1:I", locals)
+        : [SEATING_CHARTS_HEADERS];
   }
 
   const headerRow = allRows[0] || [];

@@ -37,14 +37,14 @@ export default function MediaGallery({
               type="button"
               key={item.id || item.youtubeUrl}
               onClick={() => setActiveVideo(item)}
-              aria-label={`Play ${item.title}`}
               className="group flex flex-col text-left overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-2xs transition duration-200 hover:border-copper-400 hover:shadow-md cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-copper-600/50"
             >
+              <span className="sr-only">Play recording: </span>
               <div className="relative aspect-video w-full overflow-hidden bg-navy-950">
                 {thumbUrl ? (
                   <img
                     src={thumbUrl}
-                    alt={item.title}
+                    alt=""
                     loading="lazy"
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />

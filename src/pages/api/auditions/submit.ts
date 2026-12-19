@@ -29,7 +29,27 @@ const AuditionSubmissionSchema = z.object({
 
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
-    const rawBody = (await request.json()) as Record<string, unknown>;
+    let parsedJson: unknown;
+    try {
+      parsedJson = await request.json();
+    } catch {
+      return new Response(JSON.stringify({ ok: false, error: "Invalid JSON payload." }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (!parsedJson || typeof parsedJson !== "object" || Array.isArray(parsedJson)) {
+      return new Response(
+        JSON.stringify({ ok: false, error: "Invalid audition submission payload." }),
+        {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        }
+      );
+    }
+
+    const rawBody = parsedJson as Record<string, unknown>;
 
     // Silent honeypot rejection for automated bot submissions
     if (typeof rawBody.website_hp === "string" && rawBody.website_hp.trim().length > 0) {
@@ -119,8 +139,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       }
     );
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Internal server error";
-    return new Response(JSON.stringify({ ok: false, error: message }), {
+    console.error("[Audition Submit] Unexpected server error:", err);
+    return new Response(JSON.stringify({ ok: false, error: "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });

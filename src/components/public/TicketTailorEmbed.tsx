@@ -122,6 +122,7 @@ export default function TicketTailorEmbed({
                   title={concertTitle}
                   description={concertDescription}
                   dateStr={perf.dateDisplay}
+                  isoDate={perf.isoDate}
                   location={cleanLoc}
                   venueName={perf.venueName}
                   venueAddress={perf.venueAddress}

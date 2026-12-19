@@ -116,12 +116,24 @@ function escapeHtmlText(raw: string): string {
 
 function sanitizeRichTextUrl(rawUrl: string): string | null {
   const trimmed = rawUrl.trim();
-  if (!trimmed) return null;
+  if (!trimmed || /[\r\n\t\0]/.test(trimmed)) return null;
 
-  // Allow safe same-origin relative paths (reject protocol-relative // and backslash /\)
+  // Allow safe same-origin relative paths (reject protocol-relative //, backslashes, and normalized //)
   if (trimmed.startsWith("/")) {
-    if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) return null;
-    return trimmed;
+    if (trimmed.startsWith("//") || trimmed.includes("\\")) return null;
+    try {
+      const parsed = new URL(trimmed, "https://kantorei.net");
+      if (
+        parsed.origin !== "https://kantorei.net" ||
+        !parsed.pathname.startsWith("/") ||
+        parsed.pathname.startsWith("//")
+      ) {
+        return null;
+      }
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return null;
+    }
   }
 
   let candidate = trimmed;

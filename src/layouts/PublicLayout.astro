@@ -19,6 +19,7 @@ interface Props {
   ogType?: 'website' | 'music.musical_work' | 'article';
   keywords?: string;
   noindex?: boolean;
+  solidNavbar?: boolean;
   structuredData?: Record<string, unknown> | Record<string, unknown>[];
 }
 
@@ -30,6 +31,7 @@ const {
   ogType = 'website',
   keywords = DEFAULT_SEO_KEYWORDS,
   noindex = false,
+  solidNavbar = false,
   structuredData,
 } = Astro.props;
 
@@ -126,6 +128,7 @@ const allJsonLd = [baseOrganizationSchema, ...extraSchemas];
       choirName={choirName}
       currentPath={Astro.url.pathname}
       isSignedIn={isSignedIn}
+      solid={solidNavbar}
       facebookUrl={config.Facebook_URL}
       instagramUrl={config.Instagram_URL}
       youtubeUrl={config.YouTube_URL}
@@ -150,5 +153,9 @@ const allJsonLd = [baseOrganizationSchema, ...extraSchemas];
       footerAboutBlurb={config.Footer_About_Blurb}
       footerAuditionsBlurb={config.Footer_Auditions_Blurb}
     />
+    <script>
+      import { initClientTelemetry } from '../lib/client-telemetry';
+      initClientTelemetry();
+    </script>
   </body>
 </html>

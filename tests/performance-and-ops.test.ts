@@ -87,12 +87,16 @@ describe("Part D — Performance, Edge Polish, Operational Readiness & CMS Compl
       expect(cleanPhoneNumber("(651) 555-0199")).toBe("+16515550199");
     });
 
-    it("upgrades public/sw.js to v3 without precaching dynamic SSR '/' or intercepting external Google Fonts", () => {
+    it("upgrades public/sw.js to v4 without caching /portal/* or /login HTML and wraps async cache ops in waitUntil", () => {
       const swSrc = fs.readFileSync(path.join(rootDir, "public/sw.js"), "utf8");
-      expect(swSrc).toContain("kantorei-sw-v3");
+      expect(swSrc).toContain("kantorei-sw-v4");
       expect(swSrc).not.toContain("'/',");
       expect(swSrc).not.toContain("fonts.googleapis.com");
       expect(swSrc).toContain("no-store");
+      expect(swSrc).toContain("isSensitiveAuthPath");
+      expect(swSrc).toContain("purgeSensitiveCacheEntries");
+      expect(swSrc).toContain("event.waitUntil(cache.put(");
+      expect(swSrc).toContain(".then(() => self.clients.claim())");
     });
 
     it("guards HomeHero ambient video with prefers-reduced-motion, desktop viewport, and saveData checks", () => {
@@ -106,7 +110,7 @@ describe("Part D — Performance, Edge Polish, Operational Readiness & CMS Compl
       expect(heroSrc).toContain("min-width: 768px");
     });
 
-    it("restores saved music filter preference, protects AudioPlayer keyboard focus, and rolls back failed absence withdrawal", () => {
+    it("adopts @apadgett/design/swipe, removes crashing Instagram embed.js, and enforces UI/a11y polish", () => {
       const musicSrc = fs.readFileSync(
         path.join(rootDir, "src/components/portal/MusicLibrary.tsx"),
         "utf8"
@@ -118,7 +122,65 @@ describe("Part D — Performance, Edge Polish, Operational Readiness & CMS Compl
         "utf8"
       );
       expect(audioSrc).toContain('target.tagName === "BUTTON"');
+      expect(audioSrc).toContain('target.tagName === "AUDIO"');
+      expect(audioSrc).toContain("e.metaKey || e.ctrlKey || e.altKey");
+      expect(audioSrc).toContain(".play().catch(");
       expect(audioSrc).toContain("dialog[open]");
+
+      const pdfSrc = fs.readFileSync(
+        path.join(rootDir, "src/components/portal/music/PdfPreviewModal.tsx"),
+        "utf8"
+      );
+      expect(pdfSrc).toContain('"(pointer: coarse)"');
+      expect(pdfSrc).not.toContain("innerWidth < 1024");
+
+      const swipeSrc = fs.readFileSync(
+        path.join(rootDir, "src/components/portal/mobile-nav/useBottomSheetSwipe.ts"),
+        "utf8"
+      );
+      expect(swipeSrc).toContain("@apadgett/design/swipe");
+      expect(swipeSrc).toContain("handleTouchCancel");
+      expect(swipeSrc).not.toContain('addEventListener("touchcancel", handleTouchEnd');
+
+      const homeIgSrc = fs.readFileSync(
+        path.join(rootDir, "src/components/home/HomeInstagramFeed.astro"),
+        "utf8"
+      );
+      const mediaPageSrc = fs.readFileSync(path.join(rootDir, "src/pages/media.astro"), "utf8");
+      expect(homeIgSrc).not.toContain("instagram.com/embed.js");
+      expect(mediaPageSrc).not.toContain("instagram.com/embed.js");
+      expect(mediaPageSrc).toContain("text-pink-700");
+      expect(mediaPageSrc).not.toContain("text-pink-600");
+
+      const mediaGallerySrc = fs.readFileSync(
+        path.join(rootDir, "src/components/public/MediaGallery.tsx"),
+        "utf8"
+      );
+      expect(mediaGallerySrc).not.toContain("aria-label={`Play ${item.title}`}");
+
+      const loginPageSrc = fs.readFileSync(path.join(rootDir, "src/pages/login.astro"), "utf8");
+      expect(loginPageSrc).toContain("solidNavbar={true}");
+
+      const lglSrc = fs.readFileSync(
+        path.join(rootDir, "src/components/public/LGLFormEmbed.tsx"),
+        "utf8"
+      );
+      expect(lglSrc).toContain("showBlockingSkeleton");
+
+      const offlineBannerSrc = fs.readFileSync(
+        path.join(rootDir, "src/components/portal/OfflineStatusBanner.tsx"),
+        "utf8"
+      );
+      expect(offlineBannerSrc).toContain("min-h-[44px]");
+      expect(offlineBannerSrc).not.toContain("min-h-[36px]");
+
+      const calendarBtnSrc = fs.readFileSync(
+        path.join(rootDir, "src/components/common/AddToCalendarButton.tsx"),
+        "utf8"
+      );
+      expect(calendarBtnSrc).toContain("createPortal(");
+      expect(calendarBtnSrc).toContain("fixed z-[60]");
+      expect(calendarBtnSrc).not.toContain("bottom-full");
 
       const absenceSrc = fs.readFileSync(
         path.join(rootDir, "src/components/portal/AbsenceManager.tsx"),

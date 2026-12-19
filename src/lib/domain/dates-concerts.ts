@@ -1,5 +1,10 @@
 import type { ConcertPerformance, ConcertStatus } from "../../types/public";
-import { type ParsedNaturalDate, parseSingleNaturalDate, splitDateSegments } from "./dates-parser";
+import {
+  formatWallClockTime12h,
+  type ParsedNaturalDate,
+  parseSingleNaturalDate,
+  splitDateSegments,
+} from "./dates-parser";
 import { getTodayIso } from "./utils";
 
 /**
@@ -40,20 +45,14 @@ export function processConcertDates(
     const d = item.date;
     const weekdayLong = d.toLocaleDateString("en-US", {
       weekday: "long",
-      timeZone: "America/Chicago",
+      timeZone: item.timeZone,
     });
     const monthLong = d.toLocaleDateString("en-US", {
       month: "long",
-      timeZone: "America/Chicago",
+      timeZone: item.timeZone,
     });
-    const day = d.getDate();
-    const timeFormatted = item.hasTime
-      ? d.toLocaleTimeString("en-US", {
-          hour: "numeric",
-          minute: "2-digit",
-          timeZone: "America/Chicago",
-        })
-      : "";
+    const day = item.day;
+    const timeFormatted = item.hasTime ? formatWallClockTime12h(item.hours, item.minutes) : "";
 
     let assignedVenue = defaultVenueName;
     let assignedAddress = defaultVenueAddress;
@@ -126,20 +125,14 @@ export function processConcertDates(
       const d = item.date;
       const weekdayShort = d.toLocaleDateString("en-US", {
         weekday: "short",
-        timeZone: "America/Chicago",
+        timeZone: item.timeZone,
       });
       const monthShort = d.toLocaleDateString("en-US", {
         month: "short",
-        timeZone: "America/Chicago",
+        timeZone: item.timeZone,
       });
-      const day = d.getDate();
-      const timeFormatted = item.hasTime
-        ? d.toLocaleTimeString("en-US", {
-            hour: "numeric",
-            minute: "2-digit",
-            timeZone: "America/Chicago",
-          })
-        : "";
+      const day = item.day;
+      const timeFormatted = item.hasTime ? formatWallClockTime12h(item.hours, item.minutes) : "";
 
       let timeLabel = timeFormatted;
       if (item.venueHint) {

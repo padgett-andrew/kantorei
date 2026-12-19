@@ -1,5 +1,6 @@
 ---
 import type { InstagramShowcase, InstagramPostCard } from '../../types/public';
+import InstagramGallery from '../public/InstagramGallery';
 
 interface Props {
   choirName: string;
@@ -33,38 +34,20 @@ const { choirName, instagramShowcase, featuredInstagram } = Astro.props;
         href={instagramShowcase.profileUrl}
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-flex items-center gap-1.5 rounded-full border border-pink-300 bg-pink-50/70 px-4 py-2 text-xs font-bold uppercase tracking-wider text-pink-700 transition hover:bg-pink-100"
+        class="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-pink-300 bg-pink-50/70 px-4 py-2 text-xs font-bold uppercase tracking-wider text-pink-700 transition hover:bg-pink-100"
       >
         Follow on Instagram →
       </a>
     </div>
 
-    <!-- Captioned Instagram Posts Grid -->
-    <div class="mt-10 grid gap-8 md:grid-cols-2 lg:grid-cols-3 items-start">
-      {
-        featuredInstagram.map((post) => (
-          <div class="w-full flex justify-center">
-            <blockquote
-              class="instagram-media kantorei-ig-embed w-full overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xs"
-              data-instgrm-captioned
-              data-instgrm-permalink={`https://www.instagram.com/p/${post.shortcode}/?utm_source=ig_embed&amp;utm_campaign=loading`}
-              data-instgrm-version="14"
-            >
-              <iframe
-                src={`https://www.instagram.com/p/${post.shortcode}/embed/captioned/`}
-                title={`Instagram post from ${instagramShowcase.handle}`}
-                loading="lazy"
-                allowtransparency="true"
-                allow="encrypted-media"
-                class="kantorei-ig-frame w-full border-0 overflow-hidden rounded-2xl"
-              />
-            </blockquote>
-          </div>
-        ))
-      }
+    <div class="mt-10">
+      <InstagramGallery
+        client:visible
+        choirName={choirName}
+        handle={instagramShowcase.handle}
+        profileUrl={instagramShowcase.profileUrl}
+        posts={featuredInstagram}
+      />
     </div>
   </div>
 </section>
-
-<!-- Instagram native script -->
-<script is:inline async src="//www.instagram.com/embed.js"></script>

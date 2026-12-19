@@ -37,6 +37,8 @@ export default function AudioPlayer({ activeAudio, onClose }: Props) {
     if (!activeAudio) return;
 
     function handleKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -45,9 +47,12 @@ export default function AudioPlayer({ activeAudio, onClose }: Props) {
           target.tagName === "SELECT" ||
           target.tagName === "BUTTON" ||
           target.tagName === "A" ||
+          target.tagName === "AUDIO" ||
           target.isContentEditable ||
           Boolean(
-            target.closest('button, a, select, input, textarea, [role="button"], dialog[open]')
+            target.closest(
+              'button, a, select, input, textarea, audio, [role="button"], dialog[open]'
+            )
           ))
       ) {
         return;
@@ -63,7 +68,7 @@ export default function AudioPlayer({ activeAudio, onClose }: Props) {
         if (audioRef.current) {
           e.preventDefault();
           if (audioRef.current.paused) {
-            void audioRef.current.play();
+            void audioRef.current.play().catch(() => undefined);
           } else {
             audioRef.current.pause();
           }

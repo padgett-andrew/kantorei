@@ -32,26 +32,35 @@ function buildOtpStateKey(key: string, locals?: App.Locals): string {
 async function readState(key: string, locals?: App.Locals): Promise<OtpAttemptState | null> {
   const now = Date.now();
   const mem = memoryAttempts.get(key);
-  if (mem) {
-    if (mem.expiresAt > now) return mem;
+  const validMem = mem && mem.expiresAt > now ? mem : null;
+  if (mem && !validMem) {
     memoryAttempts.delete(key);
   }
 
   const edgeCache = getEdgeCache();
-  if (!edgeCache) return null;
-
-  try {
-    const cached = await edgeCache.match(buildOtpStateKey(key, locals));
-    if (!cached) return null;
-    const parsed = (await cached.json()) as OtpAttemptState;
-    if (parsed.expiresAt > now) {
-      memoryAttempts.set(key, parsed);
-      return parsed;
+  if (edgeCache) {
+    try {
+      const cached = await edgeCache.match(buildOtpStateKey(key, locals));
+      if (cached) {
+        const parsed = (await cached.json()) as OtpAttemptState;
+        if (parsed.expiresAt > now) {
+          const merged: OtpAttemptState = validMem
+            ? {
+                count: Math.max(validMem.count, parsed.count),
+                blocked: validMem.blocked || parsed.blocked,
+                expiresAt: Math.max(validMem.expiresAt, parsed.expiresAt),
+              }
+            : parsed;
+          memoryAttempts.set(key, merged);
+          return merged;
+        }
+      }
+    } catch {
+      // Ignore edge cache read failures; fall back to isolate memory below
     }
-  } catch {
-    // Ignore edge cache read failures
   }
-  return null;
+
+  return validMem;
 }
 
 async function writeState(key: string, state: OtpAttemptState, locals?: App.Locals): Promise<void> {

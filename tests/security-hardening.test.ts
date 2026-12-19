@@ -125,15 +125,16 @@ describe("Part B — Security, Singer Privacy & Compliance Hardening", () => {
   });
 
   describe("1. XSS neutralization (formatRichText & JSON-LD)", () => {
-    it("HTML-escapes raw markup and blocks javascript:/data:/protocol-relative URLs in formatRichText", () => {
+    it("HTML-escapes raw markup and blocks javascript:/data:/protocol-relative/tab URLs in formatRichText", () => {
       const hostile =
-        "<img src=x onerror=alert(1)> Click [evil](javascript:alert(1)) or [data](data:text/html,<script>) or [proto](//evil.example/x)";
+        "<img src=x onerror=alert(1)> Click [evil](javascript:alert(1)) or [data](data:text/html,<script>) or [proto](//evil.example/x) or [tab](/\t/evil.example) or [dot](/.//evil.example)";
       const html = formatRichText(hostile);
 
       expect(html).not.toContain("<img");
       expect(html).not.toContain("javascript:");
       expect(html).not.toContain("data:text/html");
       expect(html).not.toContain("//evil.example");
+      expect(html).not.toContain("evil.example");
       expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
       expect(html).toContain("evil");
     });
@@ -162,13 +163,16 @@ describe("Part B — Security, Singer Privacy & Compliance Hardening", () => {
   });
 
   describe("2. Open-redirect validation & OAuth ?next= preservation", () => {
-    it("restricts sanitizeNextPath to safe same-origin relative paths while preserving query strings", () => {
+    it("restricts sanitizeNextPath to safe same-origin relative paths while blocking dot-segment and tab bypasses", () => {
       expect(sanitizeNextPath("/portal/music?doc=abc#top")).toBe("/portal/music?doc=abc#top");
       expect(sanitizeNextPath("/portal/seating?mode=attendance")).toBe(
         "/portal/seating?mode=attendance"
       );
       expect(sanitizeNextPath("https://evil.example/phish")).toBe("/portal");
       expect(sanitizeNextPath("//evil.example/phish")).toBe("/portal");
+      expect(sanitizeNextPath("/.//evil.com")).toBe("/portal");
+      expect(sanitizeNextPath("/a/..//evil.com")).toBe("/portal");
+      expect(sanitizeNextPath("/\t/evil.com")).toBe("/portal");
       expect(sanitizeNextPath("/\\evil.example")).toBe("/portal");
       expect(sanitizeNextPath("javascript:alert(1)")).toBe("/portal");
       expect(sanitizeNextPath("/api/auth/logout")).toBe("/portal");
@@ -221,22 +225,98 @@ describe("Part B — Security, Singer Privacy & Compliance Hardening", () => {
     });
   });
 
-  describe("3. Logout POST-only, CSRF narrowing, Explicit Opt-In, Private ICS & OTP Throttling", () => {
+  describe("3. Logout POST-only, CSRF narrowing, Enforcing CSP, Headers & OTP Edge Consistency", () => {
     it("restricts /api/auth/logout strictly to POST (zero GET export)", () => {
       expect(typeof logoutModule.POST).toBe("function");
       expect("GET" in logoutModule).toBe(false);
     });
 
-    it("narrows middleware CSRF exemption so /api/auth/logout and /api/auth/otp/* enforce Origin checks", () => {
+    it("enforces Content-Security-Policy, wallet Permissions-Policy, redirect headers, and immutable /_astro/* caching", async () => {
       const middlewareSrc = fs.readFileSync(
         path.resolve(process.cwd(), "src/middleware.ts"),
         "utf8"
       );
+      const headersSrc = fs.readFileSync(
+        path.resolve(process.cwd(), "src/lib/domain/security-headers.ts"),
+        "utf8"
+      );
       expect(middlewareSrc).not.toContain('pathname.startsWith("/api/auth/")');
-      expect(middlewareSrc).toContain("Strict-Transport-Security");
-      expect(middlewareSrc).toContain("Permissions-Policy");
-      expect(middlewareSrc).toContain("Cross-Origin-Opener-Policy");
-      expect(middlewareSrc).toContain("Content-Security-Policy-Report-Only");
+      expect(middlewareSrc).not.toContain("Content-Security-Policy-Report-Only");
+      expect(headersSrc).not.toContain("Content-Security-Policy-Report-Only");
+      expect(headersSrc).toContain("Content-Security-Policy");
+      expect(headersSrc).toContain("Strict-Transport-Security");
+      expect(headersSrc).toContain("Permissions-Policy");
+      expect(headersSrc).toContain("Cross-Origin-Opener-Policy");
+      expect(headersSrc).toContain("upgrade-insecure-requests");
+
+      const { applySecurityHeaders, buildContentSecurityPolicy, PERMISSIONS_POLICY } = await import(
+        "../src/lib/domain/security-headers"
+      );
+      expect(buildContentSecurityPolicy(true)).toContain("upgrade-insecure-requests");
+      expect(buildContentSecurityPolicy(false)).not.toContain("upgrade-insecure-requests");
+      expect(buildContentSecurityPolicy(true)).not.toContain(
+        "script-src 'self' 'unsafe-inline' https://www.instagram.com"
+      );
+      expect(PERMISSIONS_POLICY).toContain('payment=(self "https://www.tickettailor.com"');
+      expect(PERMISSIONS_POLICY).toContain('"https://buytickets.at"');
+      expect(PERMISSIONS_POLICY).toContain('"https://secure.lglforms.com"');
+
+      const redirectRes = applySecurityHeaders(
+        new Response(null, { status: 302, headers: { Location: "/login?next=%2Fportal" } }),
+        true,
+        { cacheControl: "no-store" }
+      );
+      expect(redirectRes.headers.get("content-security-policy")).toContain("default-src 'self'");
+      expect(redirectRes.headers.get("strict-transport-security")).toContain("max-age=31536000");
+      expect(redirectRes.headers.get("cross-origin-opener-policy")).toBe(
+        "same-origin-allow-popups"
+      );
+      expect(redirectRes.headers.get("cache-control")).toBe("no-store");
+
+      const staticHeaders = fs.readFileSync(path.resolve(process.cwd(), "public/_headers"), "utf8");
+      expect(staticHeaders).toContain("/_astro/*");
+      expect(staticHeaders).toContain("max-age=31536000, immutable");
+    });
+
+    it("reads OTP state from edgeCache before isolate memory so cross-isolate consumption cannot be bypassed", async () => {
+      const { isOtpChallengeBlocked, markOtpChallengeConsumed, recordOtpVerificationFailure } =
+        await import("../src/lib/otp-rate-limit");
+
+      const edgeStore = new Map<string, Response>();
+      const fakeEdgeCache = {
+        match: vi.fn(async (key: string) => {
+          const hit = edgeStore.get(key);
+          return hit ? hit.clone() : undefined;
+        }),
+        put: vi.fn(async (key: string, res: Response) => {
+          edgeStore.set(key, res.clone());
+        }),
+      };
+      vi.stubGlobal("caches", { default: fakeEdgeCache });
+
+      const locals = makeLocals({ ENVIRONMENT: "production", AUTH_SECRET: PROD_SECRET });
+      const jti = "jti-cross-isolate-1";
+
+      // Isolate A records 1 failed attempt (populates memoryAttempts + edgeCache)
+      await recordOtpVerificationFailure(jti, locals);
+      expect(await isOtpChallengeBlocked(jti, locals)).toBe(false);
+
+      // Isolate B consumes the same challenge in edgeCache (simulated by writing directly to edgeStore
+      // while Isolate A still holds stale count=1, blocked=false in memoryAttempts)
+      const storedKey = Array.from(edgeStore.keys())[0]!;
+      edgeStore.set(
+        storedKey,
+        new Response(JSON.stringify({ count: 5, blocked: true, expiresAt: Date.now() + 600_000 }), {
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+      // Isolate A must consult edgeCache first and see blocked=true
+      expect(await isOtpChallengeBlocked(jti, locals)).toBe(true);
+      await markOtpChallengeConsumed("jti-cross-isolate-2", locals);
+      expect(await isOtpChallengeBlocked("jti-cross-isolate-2", locals)).toBe(true);
+
+      vi.unstubAllGlobals();
     });
 
     it("does not auto-subscribe Ticket Tailor buyers or attendees without explicit opt-in", async () => {
