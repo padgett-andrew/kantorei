@@ -24,6 +24,7 @@
 - `npm run deploy`: Gated strictly on `npm run verify` before `npx --no-install wrangler deploy`.
 
 ### Operational Scripts (`scripts/`)
+- `npm run dev:doppler`: Optional local dev via Doppler (`doppler.yaml` → `kantorei`/`dev`) without a plaintext `.env` or `.dev.vars` on disk (remove `.dev.vars` if present so Wrangler reads `process.env`).
 - `npm run doctor:env` / `npm run doctor:env:prod`: Audit local or production environment policy invariants.
 - `npm run env:sync-dev`: Sync `.env` into `.dev.vars` for `wrangler dev`.
 - `npm run init:sheets`: Idempotently provision Choir Google Sheet tabs, headers, and dropdown validations.

@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev --port 4321",
+    "dev:doppler": "CLOUDFLARE_INCLUDE_PROCESS_ENV=true doppler run -- npm run dev",
     "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
     "preview": "wrangler dev",
     "check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
