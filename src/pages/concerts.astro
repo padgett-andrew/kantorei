@@ -8,11 +8,13 @@ import { getPortalConfig } from '../lib/providers/google/sheets-config';
 import { getConcerts } from '../lib/providers/google/sheets-public';
 import { resolveTicketTailorEntries } from '../lib/providers/tickettailor/tickettailor-urls';
 import { getSiteUrl, buildConcertEventSchemas, buildBreadcrumbsSchema } from '../lib/domain/seo';
+import { resolveCurrentSeason } from '../lib/domain/utils';
 
 const [config, allConcerts] = await Promise.all([
   getPortalConfig(Astro.locals),
   getConcerts(Astro.locals),
 ]);
+const currentSeason = resolveCurrentSeason(config);
 
 const boxOfficeBaseUrl =
   getEnv("PUBLIC_TICKET_TAILOR_BOX_OFFICE_URL", Astro.locals) ||
@@ -96,7 +98,7 @@ const concertsOgImage =
       <span
         class="text-xs sm:text-sm font-semibold uppercase tracking-[0.2em] text-gold-300"
       >
-        2026–2027 Season &bull; Box Office & Tickets &bull; Minneapolis & St. Paul, MN
+        {currentSeason} Season &bull; Box Office & Tickets &bull; Minneapolis & St. Paul, MN
       </span>
       <h1
         class="mt-2.5 font-editorial text-4xl sm:text-5xl lg:text-6xl font-medium text-white tracking-tight leading-[1.08]"
@@ -252,7 +254,7 @@ const concertsOgImage =
         <div class="mt-6 flex flex-wrap items-center gap-4">
           <a
             href="/media"
-            class="inline-flex items-center justify-center rounded-sm bg-copper-500 px-5 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-[0.14em] text-white shadow-xs transition hover:bg-copper-600"
+            class="inline-flex min-h-[44px] items-center justify-center rounded-sm bg-copper-600 px-5 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-[0.14em] text-white shadow-xs transition hover:bg-copper-700"
           >
             Listen to Recordings &rarr;
           </a>

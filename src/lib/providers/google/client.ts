@@ -23,20 +23,39 @@ const GOOGLE_SCOPES = [
 
 let cachedAccessToken: { token: string; expiresAt: number } | null = null;
 
+const DEFAULT_GOOGLE_FETCH_TIMEOUT_MS = 8_000;
+const MAX_RETRY_DELAY_MS = 2_000;
+
+function withTimeoutSignal(
+  init?: RequestInit,
+  timeoutMs = DEFAULT_GOOGLE_FETCH_TIMEOUT_MS
+): RequestInit {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  if (!init?.signal) {
+    return { ...init, signal: timeoutSignal };
+  }
+  const combinedSignal =
+    typeof AbortSignal.any === "function"
+      ? AbortSignal.any([init.signal, timeoutSignal])
+      : timeoutSignal;
+  return { ...init, signal: combinedSignal };
+}
+
 /**
- * Executes a fetch request with exponential backoff and jitter for transient errors.
+ * Executes a fetch request with bounded exponential backoff, jitter, and per-attempt timeout.
  * Retries automatically on HTTP 429 (rate limit), 500, 502, 503, 504, or network timeouts.
  */
 export async function fetchWithRetry(
   url: string | URL,
   init?: RequestInit,
   maxRetries = 2,
-  baseDelayMs = 300
+  baseDelayMs = 300,
+  timeoutMs = DEFAULT_GOOGLE_FETCH_TIMEOUT_MS
 ): Promise<Response> {
   let attempt = 0;
   while (true) {
     try {
-      const res = await fetch(url, init);
+      const res = await fetch(url, withTimeoutSignal(init, timeoutMs));
       const isTransient =
         res.status === 429 ||
         res.status === 500 ||
@@ -49,10 +68,11 @@ export async function fetchWithRetry(
       }
 
       const retryAfterSec = Number(res.headers.get("retry-after"));
-      const delayMs =
-        !isNaN(retryAfterSec) && retryAfterSec > 0
+      const rawDelayMs =
+        !Number.isNaN(retryAfterSec) && retryAfterSec > 0
           ? retryAfterSec * 1000
           : baseDelayMs * 2 ** attempt + Math.random() * 100;
+      const delayMs = Math.min(rawDelayMs, MAX_RETRY_DELAY_MS);
 
       console.warn(
         `[Google API Retry] Transient HTTP ${res.status} on ${url.toString().split("?")[0]}. Retrying in ${Math.round(delayMs)}ms (attempt ${attempt + 1}/${maxRetries})...`
@@ -64,7 +84,10 @@ export async function fetchWithRetry(
       if (attempt >= maxRetries) {
         throw err;
       }
-      const delayMs = baseDelayMs * 2 ** attempt + Math.random() * 100;
+      const delayMs = Math.min(
+        baseDelayMs * 2 ** attempt + Math.random() * 100,
+        MAX_RETRY_DELAY_MS
+      );
       console.warn(
         `[Google API Retry] Network error on ${url.toString().split("?")[0]}. Retrying in ${Math.round(delayMs)}ms (attempt ${attempt + 1}/${maxRetries})...`
       );
@@ -216,4 +239,72 @@ export function padRow(row: string[], length: number): string[] {
 
 export function isBlankRow(row: string[]): boolean {
   return row.every((cell) => !cell || cell.trim() === "");
+}
+
+/**
+ * Returns true only when Google Sheets rejects a range because the target tab does not exist yet
+ * (HTTP 400 "Unable to parse range"). Never matches ConflictError, auth errors, or 5xx/429 outages.
+ */
+export function isMissingSheetTabError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  if (err instanceof ConflictError || err instanceof NotFoundError) return false;
+  const msg = err.message;
+  return /\(400\)/.test(msg) && /unable to parse range|invalid range|not found/i.test(msg);
+}
+
+function columnIndexToLetter(count: number): string {
+  let n = Math.max(1, count);
+  let out = "";
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+/**
+ * Idempotently creates a missing Google Sheet tab via batchUpdate and writes its header row using RAW mode.
+ */
+export async function ensureSheetTab(
+  tabName: string,
+  headers: string[],
+  locals?: App.Locals
+): Promise<void> {
+  const sheetId = extractGoogleId(getEnv("GOOGLE_SHEET_ID", locals));
+  const token = await getGoogleAccessToken(locals);
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`;
+
+  const res = await fetchWithRetry(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      requests: [
+        {
+          addSheet: {
+            properties: {
+              title: tabName,
+              gridProperties: { frozenRowCount: 1 },
+            },
+          },
+        },
+      ],
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    // Ignore benign race if another request just created the tab
+    if (!(res.status === 400 && /already exists/i.test(errText))) {
+      throw new Error(`Google Sheets addSheet failed for ${tabName} (${res.status}): ${errText}`);
+    }
+  }
+
+  if (headers.length > 0) {
+    const endCol = columnIndexToLetter(headers.length);
+    await writeSheetValues(`${tabName}!A1:${endCol}1`, [headers], locals);
+  }
 }

@@ -1,9 +1,14 @@
+@import "@fontsource-variable/cormorant-garamond";
+@import "@fontsource-variable/cormorant-garamond/wght-italic.css";
+@import "@fontsource-variable/inter";
 @import "tailwindcss";
 
 @theme {
   --font-serif:
-    "Cormorant Garamond", "Playfair Display", Georgia, Cambria, "Times New Roman", Times, serif;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    "Cormorant Garamond Variable", "Cormorant Garamond", "Playfair Display", Georgia, Cambria,
+    "Times New Roman", Times, serif;
+  --font-sans:
+    "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
   /* Deep Minnesota winter slate-navy (harmonized with Advent lantern artwork & copper mark) */
   --color-navy-950: #0d1826;
@@ -11,15 +16,27 @@
   --color-navy-800: #1f3652;
 
   /* Official Kantorei burnished copper palette sampled from true brand logo (#b16437) */
+  --color-gold-900: #4b2612;
+  --color-gold-800: #633318;
+  --color-gold-700: #7c4120;
+  --color-gold-600: #955029;
   --color-gold-500: #b16437;
   --color-gold-400: #cb7b4b;
   --color-gold-300: #e8b291;
+  --color-gold-200: #f4cfbb;
+  --color-gold-100: #f9efe8;
+  --color-gold-50: #fcf7f3;
+
+  --color-copper-900: #4b2612;
+  --color-copper-800: #633318;
+  --color-copper-700: #7c4120;
   --color-copper-600: #955029;
   --color-copper-500: #b16437;
   --color-copper-400: #cb7b4b;
   --color-copper-300: #e8b291;
   --color-copper-200: #f4cfbb;
   --color-copper-100: #f9efe8;
+  --color-copper-50: #fcf7f3;
 
   --color-ivory-50: #faf7f2;
   --color-ivory-100: #f5efe8;
@@ -82,6 +99,17 @@
 .kantorei-ig-frame {
   min-height: 640px;
   height: 680px;
+}
+
+/* Native <dialog> top-layer backdrop styling */
+.kantorei-dialog::backdrop {
+  background-color: rgb(13 24 38 / 70%);
+  backdrop-filter: blur(4px);
+}
+
+.kantorei-dialog--dark::backdrop {
+  background-color: rgb(11 19 30 / 92%);
+  backdrop-filter: blur(8px);
 }
 
 /* Editorial typography for rendered Google Docs (Handbook, Bylaws, Director's Markings) */

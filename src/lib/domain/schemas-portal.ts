@@ -87,7 +87,11 @@ export const ScheduleRowSchema = z
     const rawType = row[3] || "Rehearsal";
     const title = row[4] ?? "";
     const location = row[5] || "TBD";
-    const notes = row[row.length - 1] || "";
+    const snack1Name = row[6] ?? "";
+    const snack2Name = row[7] ?? "";
+    const snack3Name = row[8] ?? "";
+    const snack4Name = row[9] ?? "";
+    const notes = row[10] ?? "";
 
     const type = EVENT_TYPES.find((t) => t.toLowerCase() === rawType.toLowerCase()) ?? "Rehearsal";
 
@@ -98,10 +102,10 @@ export const ScheduleRowSchema = z
       type,
       title,
       location,
-      snack1Name: "",
-      snack2Name: "",
-      snack3Name: "",
-      snack4Name: "",
+      snack1Name,
+      snack2Name,
+      snack3Name,
+      snack4Name,
       notes,
       description: notes,
     };

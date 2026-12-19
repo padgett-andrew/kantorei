@@ -17,7 +17,7 @@ const isAdmin = singer.role === 'Admin';
 const [config, roster, sheetWarnings] = await Promise.all([
   getPortalConfig(Astro.locals),
   getRoster(Astro.locals),
-  getAllSheetWarnings(Astro.locals),
+  isAdmin ? getAllSheetWarnings(Astro.locals) : Promise.resolve([]),
 ]);
 
 const workspace = getWorkspaceLinks(isAdmin, config, Astro.locals);

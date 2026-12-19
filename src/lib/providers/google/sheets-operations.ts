@@ -21,27 +21,32 @@ export async function getRosterWithWarnings(
     return { roster: [...demoStore.roster], warnings: [] };
   }
 
-  return cachedFetchJson("roster", 60, async () => {
-    const rows = await readSheetValues("Roster!A2:G", locals);
-    const roster: Singer[] = [];
-    const warnings: SheetWarning[] = [];
+  return cachedFetchJson(
+    "roster",
+    60,
+    async () => {
+      const rows = await readSheetValues("Roster!A2:G", locals);
+      const roster: Singer[] = [];
+      const warnings: SheetWarning[] = [];
 
-    rows.forEach((rawRow, idx) => {
-      if (isBlankRow(rawRow)) return;
-      const parsed = SingerRowSchema.safeParse(padRow(rawRow, 7));
-      if (parsed.success) {
-        roster.push(parsed.data);
-      } else {
-        warnings.push({
-          tab: "Roster",
-          rowNumber: idx + 2,
-          message: parsed.error.issues.map((i) => i.message).join("; "),
-        });
-      }
-    });
+      rows.forEach((rawRow, idx) => {
+        if (isBlankRow(rawRow)) return;
+        const parsed = SingerRowSchema.safeParse(padRow(rawRow, 7));
+        if (parsed.success) {
+          roster.push(parsed.data);
+        } else {
+          warnings.push({
+            tab: "Roster",
+            rowNumber: idx + 2,
+            message: parsed.error.issues.map((i) => i.message).join("; "),
+          });
+        }
+      });
 
-    return { roster, warnings };
-  });
+      return { roster, warnings };
+    },
+    locals
+  );
 }
 
 export async function getRoster(locals?: App.Locals): Promise<Singer[]> {
@@ -103,13 +108,18 @@ export async function getScheduleWithWarnings(
   // 1. Live Google Calendar if configured and service account credentials present
   if (calendarId && calendarId !== "DEMO" && hasGoogleServiceAccount(locals)) {
     try {
-      const schedule = await cachedFetchJson("schedule", 60, async () => {
-        const events = await fetchGoogleCalendarEvents(calendarId, locals);
-        const snackClaims = await getSnackClaims(locals);
-        mergeSnackClaimsIntoSchedule(events, snackClaims);
-        events.sort((a, b) => a.date.localeCompare(b.date));
-        return events;
-      });
+      const schedule = await cachedFetchJson(
+        "schedule:gcal",
+        60,
+        async () => {
+          const events = await fetchGoogleCalendarEvents(calendarId, locals);
+          const snackClaims = await getSnackClaims(locals);
+          mergeSnackClaimsIntoSchedule(events, snackClaims);
+          events.sort((a, b) => a.date.localeCompare(b.date));
+          return events;
+        },
+        locals
+      );
       return { schedule, warnings: [] };
     } catch (err) {
       console.warn("[Google Calendar fetch failed, falling back to Sheet/Demo]", err);
@@ -124,30 +134,43 @@ export async function getScheduleWithWarnings(
   }
 
   // 3. Fallback to Choir Google Sheet Schedule tab
-  return cachedFetchJson("schedule", 60, async () => {
-    const rows = await readSheetValues("Schedule!A2:K", locals);
-    const schedule: ScheduleEvent[] = [];
-    const warnings: SheetWarning[] = [];
+  try {
+    return await cachedFetchJson(
+      "schedule:sheet",
+      60,
+      async () => {
+        const rows = await readSheetValues("Schedule!A2:K", locals);
+        const schedule: ScheduleEvent[] = [];
+        const warnings: SheetWarning[] = [];
 
-    rows.forEach((rawRow, idx) => {
-      if (isBlankRow(rawRow)) return;
-      const parsed = ScheduleRowSchema.safeParse(rawRow);
-      if (parsed.success) {
-        schedule.push(parsed.data);
-      } else {
-        warnings.push({
-          tab: "Schedule",
-          rowNumber: idx + 2,
-          message: parsed.error.issues.map((i) => i.message).join("; "),
+        rows.forEach((rawRow, idx) => {
+          if (isBlankRow(rawRow)) return;
+          const parsed = ScheduleRowSchema.safeParse(padRow(rawRow, 11));
+          if (parsed.success) {
+            schedule.push(parsed.data);
+          } else {
+            warnings.push({
+              tab: "Schedule",
+              rowNumber: idx + 2,
+              message: parsed.error.issues.map((i) => i.message).join("; "),
+            });
+          }
         });
-      }
-    });
 
-    const snackClaims = await getSnackClaims(locals);
-    mergeSnackClaimsIntoSchedule(schedule, snackClaims);
-    schedule.sort((a, b) => a.date.localeCompare(b.date));
-    return { schedule, warnings };
-  });
+        const snackClaims = await getSnackClaims(locals);
+        mergeSnackClaimsIntoSchedule(schedule, snackClaims);
+        schedule.sort((a, b) => a.date.localeCompare(b.date));
+        return { schedule, warnings };
+      },
+      locals
+    );
+  } catch (err) {
+    console.warn(
+      "[Schedule Resilience] Google Sheets Schedule tab unavailable:",
+      err instanceof Error ? err.message : err
+    );
+    return { schedule: [], warnings: [] };
+  }
 }
 
 export async function getSchedule(locals?: App.Locals): Promise<ScheduleEvent[]> {
@@ -162,27 +185,32 @@ export async function getAbsencesWithWarnings(
     return { absences: [...demoStore.absences], warnings: [] };
   }
 
-  return cachedFetchJson("absences", 60, async () => {
-    const rows = await readSheetValues("Absences!A2:I", locals);
-    const absences: AbsenceRecord[] = [];
-    const warnings: SheetWarning[] = [];
+  return cachedFetchJson(
+    "absences",
+    60,
+    async () => {
+      const rows = await readSheetValues("Absences!A2:I", locals);
+      const absences: AbsenceRecord[] = [];
+      const warnings: SheetWarning[] = [];
 
-    rows.forEach((rawRow, idx) => {
-      if (isBlankRow(rawRow)) return;
-      const parsed = AbsenceRowSchema.safeParse(padRow(rawRow, 9));
-      if (parsed.success) {
-        absences.push(parsed.data);
-      } else {
-        warnings.push({
-          tab: "Absences",
-          rowNumber: idx + 2,
-          message: parsed.error.issues.map((i) => i.message).join("; "),
-        });
-      }
-    });
+      rows.forEach((rawRow, idx) => {
+        if (isBlankRow(rawRow)) return;
+        const parsed = AbsenceRowSchema.safeParse(padRow(rawRow, 9));
+        if (parsed.success) {
+          absences.push(parsed.data);
+        } else {
+          warnings.push({
+            tab: "Absences",
+            rowNumber: idx + 2,
+            message: parsed.error.issues.map((i) => i.message).join("; "),
+          });
+        }
+      });
 
-    return { absences, warnings };
-  });
+      return { absences, warnings };
+    },
+    locals
+  );
 }
 
 export async function getAbsences(locals?: App.Locals): Promise<AbsenceRecord[]> {
@@ -197,35 +225,64 @@ export async function getSeatingChartsWithWarnings(
     return { seatingCharts: [...demoStore.seatingCharts], warnings: [] };
   }
 
-  return cachedFetchJson("seating_charts", 60, async () => {
-    try {
-      const rows = await readSheetValues("Seating_Charts!A2:I", locals);
-      const seatingCharts: SeatingChart[] = [];
-      const warnings: SheetWarning[] = [];
+  try {
+    return await cachedFetchJson(
+      "seating_charts",
+      60,
+      async () => {
+        const rows = await readSheetValues("Seating_Charts!A2:I", locals);
+        const seatingCharts: SeatingChart[] = [];
+        const warnings: SheetWarning[] = [];
 
-      rows.forEach((rawRow, idx) => {
-        if (isBlankRow(rawRow)) return;
-        const parsed = SeatingChartRowSchema.safeParse(padRow(rawRow, 9));
-        if (parsed.success) {
-          seatingCharts.push(parsed.data);
-        } else {
-          warnings.push({
-            tab: "Seating_Charts",
-            rowNumber: idx + 2,
-            message: parsed.error.issues.map((i) => i.message).join("; "),
-          });
-        }
-      });
+        rows.forEach((rawRow, idx) => {
+          if (isBlankRow(rawRow)) return;
+          const padded = padRow(rawRow, 9);
+          const rawLayoutJson = (padded[6] ?? "").trim();
+          if (rawLayoutJson) {
+            try {
+              const parsedJson = JSON.parse(rawLayoutJson);
+              if (!Array.isArray(parsedJson)) {
+                warnings.push({
+                  tab: "Seating_Charts",
+                  rowNumber: idx + 2,
+                  message: "Layout_JSON must be a JSON array of seating rows; chart loaded empty.",
+                });
+              }
+            } catch {
+              warnings.push({
+                tab: "Seating_Charts",
+                rowNumber: idx + 2,
+                message:
+                  "Malformed Layout_JSON — check syntax in Google Sheets; chart loaded empty.",
+              });
+            }
+          }
+          const parsed = SeatingChartRowSchema.safeParse(padded);
+          if (parsed.success) {
+            seatingCharts.push(parsed.data);
+          } else {
+            warnings.push({
+              tab: "Seating_Charts",
+              rowNumber: idx + 2,
+              message: parsed.error.issues.map((i) => i.message).join("; "),
+            });
+          }
+        });
 
-      return { seatingCharts, warnings };
-    } catch {
-      // Tab may not exist yet in sheet
-      return {
-        seatingCharts: import.meta.env.DEV ? [...demoStore.seatingCharts] : [],
-        warnings: [],
-      };
-    }
-  });
+        return { seatingCharts, warnings };
+      },
+      locals
+    );
+  } catch (err) {
+    console.warn(
+      "[Seating Charts Resilience] Google Sheets Seating_Charts tab unavailable:",
+      err instanceof Error ? err.message : err
+    );
+    return {
+      seatingCharts: import.meta.env.DEV ? [...demoStore.seatingCharts] : [],
+      warnings: [],
+    };
+  }
 }
 
 export async function getSeatingCharts(locals?: App.Locals): Promise<SeatingChart[]> {
@@ -248,35 +305,50 @@ export async function getBulletinMessagesWithWarnings(
     return { messages: sortMessages(demoStore.messages || []), warnings: [] };
   }
 
-  return cachedFetchJson("messages", 60, async () => {
-    try {
-      const rows = await readSheetValues("Messages!A2:J", locals);
-      const messages: BulletinMessage[] = [];
-      const warnings: SheetWarning[] = [];
+  try {
+    return await cachedFetchJson(
+      "messages",
+      60,
+      async () => {
+        const rows = await readSheetValues("Messages!A2:J", locals);
+        const messages: BulletinMessage[] = [];
+        const warnings: SheetWarning[] = [];
 
-      rows.forEach((rawRow, idx) => {
-        if (isBlankRow(rawRow)) return;
-        const parsed = BulletinMessageRowSchema.safeParse(padRow(rawRow, 10));
-        if (parsed.success) {
-          messages.push(parsed.data);
-        } else {
-          warnings.push({
-            tab: "Messages",
-            rowNumber: idx + 2,
-            message: parsed.error.issues.map((i) => i.message).join("; "),
-          });
-        }
-      });
+        rows.forEach((rawRow, idx) => {
+          if (isBlankRow(rawRow)) return;
+          const parsed = BulletinMessageRowSchema.safeParse(padRow(rawRow, 10));
+          if (parsed.success) {
+            messages.push(parsed.data);
+          } else {
+            warnings.push({
+              tab: "Messages",
+              rowNumber: idx + 2,
+              message: parsed.error.issues.map((i) => i.message).join("; "),
+            });
+          }
+        });
 
-      const resolved =
-        messages.length > 0 ? sortMessages(messages) : sortMessages(demoStore.messages || []);
+        const resolved =
+          messages.length > 0
+            ? sortMessages(messages)
+            : import.meta.env.DEV
+              ? sortMessages(demoStore.messages || [])
+              : [];
 
-      return { messages: resolved, warnings };
-    } catch {
-      // Tab may not exist yet in sheet; gracefully serve initial example dispatches until provisioned
-      return { messages: sortMessages(demoStore.messages || []), warnings: [] };
-    }
-  });
+        return { messages: resolved, warnings };
+      },
+      locals
+    );
+  } catch (err) {
+    console.warn(
+      "[Messages Resilience] Google Sheets Messages tab unavailable:",
+      err instanceof Error ? err.message : err
+    );
+    return {
+      messages: import.meta.env.DEV ? sortMessages(demoStore.messages || []) : [],
+      warnings: [],
+    };
+  }
 }
 
 export async function getBulletinMessages(locals?: App.Locals): Promise<BulletinMessage[]> {

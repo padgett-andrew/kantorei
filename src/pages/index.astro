@@ -228,7 +228,7 @@ const homeOgImage =
     visionStatement={visionStatement}
     missionStatement={missionStatement}
     aboutBlurb={config.Footer_About_Blurb ||
-      `Founded in 1988 by Axel Theimer and led today by Artistic Director Adam Reinwald, ${choirName} brings together passionate artists and audiences through choral singing from around the world.`}
+      `Founded in 1988 by Axel Theimer and led today by Artistic Director ${config.Conductor_Name || "our Artistic Director"}, ${choirName} brings together passionate artists and audiences through choral singing from around the world.`}
   />
 
   <!-- Instagram Feed -->
@@ -241,6 +241,7 @@ const homeOgImage =
   <!-- Featured YouTube Recordings -->
   <HomeFeaturedMedia
     choirName={choirName}
+    conductorName={config.Conductor_Name}
     featuredMedia={featuredMedia}
     youtubeChannelUrl={config.YouTube_URL || "https://www.youtube.com/@kantoreiMN"}
   />
@@ -257,7 +258,7 @@ const homeOgImage =
           "Stay in Tune with Friends of Kantorei"}
         description={config.Home_Newsletter_Description ||
           config.Newsletter_Description ||
-          "Join our circle of patrons, alumni, and choral lovers. Get first access to concert tickets, conductor Adam Reinwald’s listening guides, and unreleased choral recordings."}
+          `Join our circle of patrons, alumni, and choral lovers. Get first access to concert tickets, conductor ${config.Conductor_Name || "our Artistic Director"}’s listening guides, and unreleased choral recordings.`}
         buttonText={config.Newsletter_Button_Text || "Join Friends of Kantorei"}
       />
     </div>
@@ -283,7 +284,7 @@ const homeOgImage =
       </div>
       <a
         href="/support"
-        class="shrink-0 rounded-sm bg-copper-500 px-7 py-3.5 text-xs sm:text-sm font-semibold uppercase tracking-[0.14em] text-white transition hover:bg-copper-600"
+        class="inline-flex min-h-[44px] shrink-0 items-center rounded-sm bg-copper-600 px-7 py-3.5 text-xs sm:text-sm font-semibold uppercase tracking-[0.14em] text-white transition hover:bg-copper-700"
       >
         Make a Tax-Deductible Gift
       </a>

@@ -52,7 +52,7 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
       locals,
     });
 
-    if (jti && (await isOtpChallengeBlocked(jti))) {
+    if (jti && (await isOtpChallengeBlocked(jti, locals))) {
       cookies.delete(OTP_CHALLENGE_COOKIE, { path: "/" });
       return new Response(
         JSON.stringify({
@@ -64,7 +64,7 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
 
     if (!valid) {
       if (jti) {
-        const { locked } = await recordOtpVerificationFailure(jti);
+        const { locked } = await recordOtpVerificationFailure(jti, locals);
         if (locked) {
           cookies.delete(OTP_CHALLENGE_COOKIE, { path: "/" });
           return new Response(
@@ -93,7 +93,7 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
     }
 
     if (jti) {
-      await markOtpChallengeConsumed(jti);
+      await markOtpChallengeConsumed(jti, locals);
     }
     cookies.delete(OTP_CHALLENGE_COOKIE, { path: "/" });
     const sessionJwt = await createSessionToken(singer, locals);

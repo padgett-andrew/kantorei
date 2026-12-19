@@ -18,7 +18,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
     if (!requireAdmin(locals)) {
       return forbiddenJson("Only Admins may trigger a calendar sync.");
     }
-    await invalidateCacheTag("schedule");
+    await Promise.all([
+      invalidateCacheTag("schedule:gcal", locals),
+      invalidateCacheTag("schedule:sheet", locals),
+    ]);
     const schedule = await getSchedule(locals);
     return new Response(
       JSON.stringify({ ok: true, syncedAt: new Date().toISOString(), schedule }),

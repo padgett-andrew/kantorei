@@ -127,7 +127,7 @@ export default function TicketTailorDemoModal() {
           <button
             type="button"
             onClick={() => setCompletedOrder(`ORD-${Math.floor(100000 + Math.random() * 900000)}`)}
-            className="min-h-[44px] cursor-pointer flex w-full items-center justify-center gap-2 rounded-xl bg-copper-500 hover:bg-copper-600 px-5 py-3 text-sm font-bold uppercase tracking-wider text-white shadow-xs transition"
+            className="min-h-[44px] cursor-pointer flex w-full items-center justify-center gap-2 rounded-xl bg-copper-600 hover:bg-copper-700 px-5 py-3 text-sm font-bold uppercase tracking-wider text-white shadow-xs transition"
           >
             Complete Order — ${(gaQty * 25 + addOnDonation).toFixed(2)} (Demo)
           </button>

@@ -90,7 +90,10 @@ export async function mutateSnackSlot(params: {
     if (ev) {
       setEventSlotValue(ev, slot, action === "release" ? "" : formatSnackEntry(caller.name, item));
     }
-    await invalidateCacheTag("schedule");
+    await Promise.all([
+      invalidateCacheTag("schedule:gcal", locals),
+      invalidateCacheTag("schedule:sheet", locals),
+    ]);
     const { schedule } = await getScheduleWithWarnings(locals);
     return schedule.find((e) => e.eventId === eventId) || ev!;
   }
@@ -162,7 +165,10 @@ export async function mutateSnackSlot(params: {
         }
       }
 
-      await invalidateCacheTag("schedule");
+      await Promise.all([
+        invalidateCacheTag("schedule:gcal", locals),
+        invalidateCacheTag("schedule:sheet", locals),
+      ]);
       const { schedule } = await getScheduleWithWarnings(locals);
       const ev = schedule.find((e) => e.eventId === eventId);
       if (ev) return ev;
@@ -242,7 +248,7 @@ export async function upsertAbsenceRecord(params: {
     await appendSheetValues("Absences!A:I", [rowValues], locals);
   }
 
-  await invalidateCacheTag("absences");
+  await invalidateCacheTag("absences", locals);
   return record;
 }
 
@@ -288,6 +294,6 @@ export async function clearAbsenceRecord(params: {
   updatedRow[8] = "Cleared";
 
   await writeSheetValues(`Absences!A${freshRowIndex}:I${freshRowIndex}`, [updatedRow], locals);
-  await invalidateCacheTag("absences");
+  await invalidateCacheTag("absences", locals);
   return priorRecord;
 }

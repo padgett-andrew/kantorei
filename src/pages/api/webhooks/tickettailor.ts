@@ -222,14 +222,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
     ...((buyer.custom_questions as QuestionItem[]) || []),
   ];
 
-  let askedOptIn = false;
   let optedIn = false;
 
   for (const q of questionSources) {
     const questionText = extractQuestionText(q).toLowerCase();
 
     if (isMarketingQuestion(questionText)) {
-      askedOptIn = true;
       const rawAns = q.answer ?? q.value ?? q.response ?? q.selected_options;
       if (isAffirmativeAnswer(rawAns)) {
         optedIn = true;
@@ -240,13 +238,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   // Subscribers to record: map by lowercase email to deduplicate
   const subscribersToSync = new Map<string, { email: string; name: string }>();
 
-  // If question was asked and answered affirmatively, or if no explicit question was asked
-  const shouldSubscribeBuyer = optedIn || (!askedOptIn && Boolean(buyerEmail));
-  if (shouldSubscribeBuyer) {
+  // Consent compliance: require explicit affirmative opt-in; never auto-subscribe without consent
+  if (optedIn) {
     subscribersToSync.set(buyerEmail, { email: buyerEmail, name: buyerName });
   }
 
-  // Also check per-ticket attendee opt-ins (e.g. issued_tickets or line_items)
+  // Also check per-ticket attendee explicit opt-ins (e.g. issued_tickets or line_items)
   const tickets = ((payload.issued_tickets as unknown[]) ||
     (payload.line_items as unknown[]) ||
     (payload.tickets as unknown[]) ||
@@ -277,20 +274,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
       ...((holder.custom_questions as QuestionItem[]) || []),
     ];
 
-    let attendeeAsked = false;
     let attendeeOptedIn = false;
 
     for (const tq of ticketQuestions) {
       const qText = extractQuestionText(tq).toLowerCase();
       if (isMarketingQuestion(qText)) {
-        attendeeAsked = true;
         if (isAffirmativeAnswer(tq.answer ?? tq.value ?? tq.response ?? tq.selected_options)) {
           attendeeOptedIn = true;
         }
       }
     }
 
-    if (attendeeOptedIn || (!attendeeAsked && shouldSubscribeBuyer)) {
+    if (attendeeOptedIn) {
       if (!subscribersToSync.has(attendeeEmail)) {
         subscribersToSync.set(attendeeEmail, {
           email: attendeeEmail,

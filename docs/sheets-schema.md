@@ -71,6 +71,10 @@ Stores riser formations, draft/published state, and visual roll-call layout.
 Synced from `/api/webhooks/incoming-email` (`singers@kantorei.net`) and leader/admin posts via `/api/messages`.
 Columns: `Message_ID`, `Timestamp`, `From_Name`, `From_Email`, `Subject`, `Body_Text`, `Category` (`Rehearsal_Notes`, `Announcement`, `Part_Assignments`, `Logistics`, `Discussion`), `Pinned` (`TRUE`/`FALSE`), `Status` (`Published`, `Pinned`, `Archived`), `Thread_ID`.
 
+### `Auditions` (`Auditions!A2:I`)
+Appended automatically (using `valueInputOption=RAW` and formula-injection sanitization) when prospective singers submit `POST /api/auditions/submit`. Auto-provisioned with frozen headers if missing.
+Columns: `Submission_ID`, `Timestamp`, `Name`, `Email`, `Phone`, `Voice_Part`, `Prepared_Selection`, `Experience`, `Status` (`New`, `Scheduled`, `Auditioned`, `Archived`).
+
 ---
 
 ## 2. Public Website CMS Tabs

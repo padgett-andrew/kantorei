@@ -4,7 +4,7 @@ import type { PortalConfig } from "../../types/public";
  * Extracts a clean numeric phone number formatted for tel: links (E.164).
  * Gracefully handles vanity formats like "612-21-SINGS (612-217-4647)".
  */
-function cleanPhoneNumber(phone?: string): string {
+export function cleanPhoneNumber(phone?: string): string {
   if (!phone) return "";
   // Match standard 10-digit US number anywhere in the string (e.g. within parentheses or dashes)
   const standardMatch = phone.match(
@@ -101,32 +101,92 @@ export function interpolateAllConfig(config: PortalConfig): PortalConfig {
   return result;
 }
 
+const ALLOWED_RICH_TEXT_PROTOCOLS = new Set(["https:", "http:", "mailto:", "tel:"]);
+const RICH_LINK_CLASS =
+  "font-semibold text-navy-900 underline decoration-copper-500 underline-offset-4 hover:text-copper-600";
+
+function escapeHtmlText(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sanitizeRichTextUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  // Allow safe same-origin relative paths (reject protocol-relative // and backslash /\)
+  if (trimmed.startsWith("/")) {
+    if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) return null;
+    return trimmed;
+  }
+
+  let candidate = trimmed;
+  if (/^tel:/i.test(candidate)) {
+    const cleaned = cleanPhoneNumber(candidate.slice(4));
+    if (!cleaned) return null;
+    candidate = `tel:${cleaned}`;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (!ALLOWED_RICH_TEXT_PROTOCOLS.has(parsed.protocol.toLowerCase())) {
+      return null;
+    }
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
+function escapeAndAutolinkPlainSegment(segment: string): string {
+  const escaped = escapeHtmlText(segment);
+  return escaped.replace(
+    /\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g,
+    `<a href="mailto:$1" class="${RICH_LINK_CLASS}">$1</a>`
+  );
+}
+
 /**
- * Transforms Markdown links ([label](url)) and auto-links plain email addresses into
- * accessible, styled <a> tags without risk of double-wrapping.
+ * Safely transforms Markdown links ([label](url)) and plain email addresses from CMS copy
+ * into accessible <a> tags. HTML-escapes all untrusted input and allowlists URL schemes
+ * (`https:`, `http:`, `mailto:`, `tel:`, or same-origin relative `/`) to prevent stored XSS.
  */
 export function formatRichText(text: string): string {
   if (!text) return "";
 
-  // 1. Convert markdown links: [label](url)
-  const renderedMarkdown = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => {
-    let cleanUrl = (url as string).trim();
-    if (cleanUrl.startsWith("tel:")) {
-      const rawNum = cleanUrl.slice(4);
-      cleanUrl = `tel:${cleanPhoneNumber(rawNum)}`;
+  const markdownLinkRe = /\[([^\]]+)\]\(([^)]+)\)/g;
+  const output: string[] = [];
+  let lastIndex = 0;
+
+  for (const match of text.matchAll(markdownLinkRe)) {
+    const matchIndex = match.index ?? 0;
+    if (matchIndex > lastIndex) {
+      output.push(escapeAndAutolinkPlainSegment(text.slice(lastIndex, matchIndex)));
     }
-    return `<a href="${cleanUrl}" class="font-semibold text-navy-900 underline decoration-gold-500 underline-offset-4 hover:text-gold-600">${label}</a>`;
-  });
 
-  // 2. Only auto-link emails in text segments outside of existing <a> tags
-  const parts = renderedMarkdown.split(/(<a\b[^>]*>.*?<\/a>)/gi);
-  const processed = parts.map((part) => {
-    if (part.startsWith("<a")) return part;
-    return part.replace(
-      /\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g,
-      `<a href="mailto:$1" class="font-semibold text-navy-900 underline decoration-gold-500 underline-offset-4 hover:text-gold-600">$1</a>`
-    );
-  });
+    const rawLabel = match[1] ?? "";
+    const rawUrl = match[2] ?? "";
+    const safeUrl = sanitizeRichTextUrl(rawUrl);
 
-  return processed.join("");
+    if (safeUrl) {
+      output.push(
+        `<a href="${escapeHtmlText(safeUrl)}" class="${RICH_LINK_CLASS}">${escapeHtmlText(rawLabel)}</a>`
+      );
+    } else {
+      // Drop disallowed URL scheme (e.g. javascript:, data:) and render escaped label only
+      output.push(escapeHtmlText(rawLabel));
+    }
+
+    lastIndex = matchIndex + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    output.push(escapeAndAutolinkPlainSegment(text.slice(lastIndex)));
+  }
+
+  return output.join("");
 }

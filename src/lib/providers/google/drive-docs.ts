@@ -77,73 +77,79 @@ export async function getRepertoireDocHtml(
     };
   }
 
-  return cachedFetchJson(`repertoire-doc:${fileId}`, 300, async () => {
-    const meta = await getDriveFileMetadata(fileId, locals);
-    const title = meta.name || requestedName;
+  return cachedFetchJson(
+    `repertoire-doc:${fileId}`,
+    300,
+    async () => {
+      const meta = await getDriveFileMetadata(fileId, locals);
+      const title = meta.name || requestedName;
 
-    if (meta.mimeType === "application/vnd.google-apps.document") {
-      const token = await getGoogleAccessToken(locals);
-      const res = await fetchWithRetry(
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-          fileId
-        )}/export?mimeType=text/html`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (!res.ok) {
-        throw new Error(`Google Doc markings export failed (${res.status}).`);
+      if (meta.mimeType === "application/vnd.google-apps.document") {
+        const token = await getGoogleAccessToken(locals);
+        const res = await fetchWithRetry(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+            fileId
+          )}/export?mimeType=text/html`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!res.ok) {
+          throw new Error(`Google Doc markings export failed (${res.status}).`);
+        }
+        const rawHtml = await res.text();
+        return {
+          title,
+          html: sanitizeHandbookHtml(rawHtml),
+          sourceType: "gdoc" as const,
+          canExportPdf: true,
+        };
       }
-      const rawHtml = await res.text();
+
+      const lower = title.toLowerCase();
+      const isDocx =
+        meta.mimeType ===
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+        lower.endsWith(".docx");
+
+      if (isDocx) {
+        const mediaRes = await fetchDriveMediaResponse(fileId, null, locals);
+        if (!mediaRes.ok) {
+          throw new Error(`Failed to fetch .docx markings from Google Drive (${mediaRes.status}).`);
+        }
+        const bytes = new Uint8Array(await mediaRes.arrayBuffer());
+        const html = await convertDocxToHtml(bytes);
+        return {
+          title,
+          html,
+          sourceType: "docx" as const,
+          canExportPdf: false,
+        };
+      }
+
+      if (meta.mimeType === "text/plain" || lower.endsWith(".txt")) {
+        const mediaRes = await fetchDriveMediaResponse(fileId, null, locals);
+        if (!mediaRes.ok) {
+          throw new Error(`Failed to fetch text notes from Google Drive (${mediaRes.status}).`);
+        }
+        const rawText = await mediaRes.text();
+        return {
+          title,
+          html: convertPlainTextToHtml(rawText),
+          sourceType: "text" as const,
+          canExportPdf: false,
+        };
+      }
+
       return {
         title,
-        html: sanitizeHandbookHtml(rawHtml),
-        sourceType: "gdoc" as const,
-        canExportPdf: true,
-      };
-    }
-
-    const lower = title.toLowerCase();
-    const isDocx =
-      meta.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-      lower.endsWith(".docx");
-
-    if (isDocx) {
-      const mediaRes = await fetchDriveMediaResponse(fileId, null, locals);
-      if (!mediaRes.ok) {
-        throw new Error(`Failed to fetch .docx markings from Google Drive (${mediaRes.status}).`);
-      }
-      const bytes = new Uint8Array(await mediaRes.arrayBuffer());
-      const html = await convertDocxToHtml(bytes);
-      return {
-        title,
-        html,
-        sourceType: "docx" as const,
+        html: sanitizeHandbookHtml(
+          `<p>This markings file (<strong>${title}</strong>) uses a legacy Word format (<code>.doc</code> / <code>.rtf</code>). Click <strong>Download Original</strong> above to view it, or open it in Google Docs / save as <code>.docx</code> in Drive for instant inline viewing.</p>`
+        ),
+        sourceType: "legacy-doc" as const,
         canExportPdf: false,
       };
-    }
-
-    if (meta.mimeType === "text/plain" || lower.endsWith(".txt")) {
-      const mediaRes = await fetchDriveMediaResponse(fileId, null, locals);
-      if (!mediaRes.ok) {
-        throw new Error(`Failed to fetch text notes from Google Drive (${mediaRes.status}).`);
-      }
-      const rawText = await mediaRes.text();
-      return {
-        title,
-        html: convertPlainTextToHtml(rawText),
-        sourceType: "text" as const,
-        canExportPdf: false,
-      };
-    }
-
-    return {
-      title,
-      html: sanitizeHandbookHtml(
-        `<p>This markings file (<strong>${title}</strong>) uses a legacy Word format (<code>.doc</code> / <code>.rtf</code>). Click <strong>Download Original</strong> above to view it, or open it in Google Docs / save as <code>.docx</code> in Drive for instant inline viewing.</p>`
-      ),
-      sourceType: "legacy-doc" as const,
-      canExportPdf: false,
-    };
-  });
+    },
+    locals
+  );
 }
 
 export async function exportGoogleDocPdfResponse(
@@ -162,10 +168,17 @@ export async function exportGoogleDocPdfResponse(
 export async function getDriveFileMetadata(
   fileId: string,
   locals?: App.Locals
-): Promise<{ id: string; name: string; mimeType: string; size?: number; parents?: string[] }> {
+): Promise<{
+  id: string;
+  name: string;
+  mimeType: string;
+  size?: number;
+  parents?: string[];
+  modifiedTime?: string;
+}> {
   const token = await getGoogleAccessToken(locals);
   const params = new URLSearchParams({
-    fields: "id,name,mimeType,size,parents",
+    fields: "id,name,mimeType,size,parents,modifiedTime",
     supportsAllDrives: "true",
   });
   const res = await fetchWithRetry(
@@ -183,6 +196,7 @@ export async function getDriveFileMetadata(
     mimeType: string;
     size?: string;
     parents?: string[];
+    modifiedTime?: string;
   };
   return {
     id: meta.id,
@@ -190,6 +204,7 @@ export async function getDriveFileMetadata(
     mimeType: meta.mimeType,
     size: meta.size ? Number(meta.size) : undefined,
     parents: Array.isArray(meta.parents) ? meta.parents : undefined,
+    modifiedTime: typeof meta.modifiedTime === "string" ? meta.modifiedTime : undefined,
   };
 }
 
@@ -229,20 +244,25 @@ export async function getHandbookHtml(
     return { html: DEFAULT_HANDBOOK_HTML, isDemo: true };
   }
 
-  const sanitized = await cachedFetchJson("handbook", 300, async () => {
-    const token = await getGoogleAccessToken(locals);
-    const res = await fetchWithRetry(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-        docId
-      )}/export?mimeType=text/html`,
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
-    if (!res.ok) {
-      throw new Error(`Handbook Google Doc export failed (${res.status})`);
-    }
-    const rawHtml = await res.text();
-    return sanitizeHandbookHtml(rawHtml);
-  });
+  const sanitized = await cachedFetchJson(
+    "handbook",
+    300,
+    async () => {
+      const token = await getGoogleAccessToken(locals);
+      const res = await fetchWithRetry(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+          docId
+        )}/export?mimeType=text/html`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!res.ok) {
+        throw new Error(`Handbook Google Doc export failed (${res.status})`);
+      }
+      const rawHtml = await res.text();
+      return sanitizeHandbookHtml(rawHtml);
+    },
+    locals
+  );
 
   return { html: sanitized, isDemo: false };
 }
@@ -262,20 +282,25 @@ export async function getStrategicPlanHtml(
     return { html: DEFAULT_STRATEGIC_PLAN_HTML, isDemo: true };
   }
 
-  const sanitized = await cachedFetchJson("strategic-plan", 300, async () => {
-    const token = await getGoogleAccessToken(locals);
-    const res = await fetchWithRetry(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-        docId
-      )}/export?mimeType=text/html`,
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
-    if (!res.ok) {
-      throw new Error(`Strategic Plan Google Doc export failed (${res.status})`);
-    }
-    const rawHtml = await res.text();
-    return sanitizeHandbookHtml(rawHtml);
-  });
+  const sanitized = await cachedFetchJson(
+    "strategic-plan",
+    300,
+    async () => {
+      const token = await getGoogleAccessToken(locals);
+      const res = await fetchWithRetry(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+          docId
+        )}/export?mimeType=text/html`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!res.ok) {
+        throw new Error(`Strategic Plan Google Doc export failed (${res.status})`);
+      }
+      const rawHtml = await res.text();
+      return sanitizeHandbookHtml(rawHtml);
+    },
+    locals
+  );
 
   return { html: sanitized, isDemo: false };
 }

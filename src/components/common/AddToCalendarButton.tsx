@@ -253,7 +253,7 @@ export default function AddToCalendarButton({
             className={`h-4 w-4 shrink-0 transition-colors ${
               variant === "inline" || iconOnly
                 ? "text-copper-600 group-hover:text-copper-700"
-                : "text-gold-500"
+                : "text-copper-600"
             }`}
           />
         )}

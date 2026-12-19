@@ -87,7 +87,7 @@ import {
   timingSafeEqual,
   verifyOtpChallengeToken,
 } from "../../src/lib/auth";
-import { buildCacheUrl, setActiveCacheOrigin } from "../../src/lib/cache";
+import { buildCacheUrl } from "../../src/lib/cache";
 import { DEV_AUTH_SECRET_FALLBACK, getAuthSecret } from "../../src/lib/env";
 import { resolveResendConfig } from "../../src/lib/providers/email/email-transport";
 import { sanitizeSheetCell, sanitizeSheetValues } from "../../src/lib/providers/google/client";
@@ -653,13 +653,22 @@ describe("Security Invariants", () => {
       expect(body.ok).toBe(false);
     });
 
-    it("derives edge cache key origin from the active request host", () => {
-      setActiveCacheOrigin("https://kantorei.apadgett.com");
-      expect(buildCacheUrl("roster")).toBe(
-        "https://kantorei.apadgett.com/__kantorei_cache__/v4/roster"
+    it("derives edge cache key origin from per-request locals without global state races", () => {
+      const stagingLocals = makeLocals();
+      stagingLocals.requestOrigin = "https://kantorei.apadgett.com";
+      const prodLocals = makeLocals();
+      prodLocals.requestOrigin = "https://kantorei.net";
+
+      expect(buildCacheUrl("roster", stagingLocals)).toBe(
+        "https://kantorei.apadgett.com/__kantorei_cache__/v5/roster"
       );
-      setActiveCacheOrigin("https://kantorei.net");
-      expect(buildCacheUrl("roster")).toBe("https://kantorei.net/__kantorei_cache__/v4/roster");
+      expect(buildCacheUrl("roster", prodLocals)).toBe(
+        "https://kantorei.net/__kantorei_cache__/v5/roster"
+      );
+      // Verify earlier locals object was not mutated by later calls
+      expect(buildCacheUrl("roster", stagingLocals)).toBe(
+        "https://kantorei.apadgett.com/__kantorei_cache__/v5/roster"
+      );
     });
   });
 });

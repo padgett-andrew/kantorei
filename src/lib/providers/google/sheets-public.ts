@@ -50,27 +50,40 @@ export async function getConcertsWithWarnings(
     return { concerts: sortConcertsByDate(enriched), warnings: [] };
   }
 
-  return cachedFetchJson("concerts", 60, async () => {
-    const rows = await readSheetValues("Concerts!A2:K", locals);
-    const concerts: ConcertEvent[] = [];
-    const warnings: SheetWarning[] = [];
+  try {
+    return await cachedFetchJson(
+      "concerts",
+      60,
+      async () => {
+        const rows = await readSheetValues("Concerts!A2:K", locals);
+        const concerts: ConcertEvent[] = [];
+        const warnings: SheetWarning[] = [];
 
-    rows.forEach((rawRow, idx) => {
-      if (isBlankRow(rawRow)) return;
-      const parsed = ConcertRowSchema.safeParse(padRow(rawRow, 11));
-      if (parsed.success) {
-        concerts.push(parsed.data);
-      } else {
-        warnings.push({
-          tab: "Concerts",
-          rowNumber: idx + 2,
-          message: parsed.error.issues.map((i) => i.message).join("; "),
+        rows.forEach((rawRow, idx) => {
+          if (isBlankRow(rawRow)) return;
+          const parsed = ConcertRowSchema.safeParse(padRow(rawRow, 11));
+          if (parsed.success) {
+            concerts.push(parsed.data);
+          } else {
+            warnings.push({
+              tab: "Concerts",
+              rowNumber: idx + 2,
+              message: parsed.error.issues.map((i) => i.message).join("; "),
+            });
+          }
         });
-      }
-    });
 
-    return { concerts: sortConcertsByDate(concerts), warnings };
-  });
+        return { concerts: sortConcertsByDate(concerts), warnings };
+      },
+      locals
+    );
+  } catch (err) {
+    console.warn(
+      "[Concerts Resilience] Google Sheets Concerts tab unavailable on cold miss:",
+      err instanceof Error ? err.message : err
+    );
+    return { concerts: [], warnings: [] };
+  }
 }
 
 export async function getConcerts(locals?: App.Locals): Promise<ConcertEvent[]> {
@@ -92,34 +105,43 @@ export async function getMediaWithWarnings(
     return { media: [...demoStore.media], warnings: [] };
   }
 
-  return cachedFetchJson("media", 120, async () => {
-    try {
-      const rows = await readSheetValues("Media!A2:F", locals);
-      const media: MediaItem[] = [];
-      const warnings: SheetWarning[] = [];
+  try {
+    return await cachedFetchJson(
+      "media",
+      120,
+      async () => {
+        const rows = await readSheetValues("Media!A2:F", locals);
+        const media: MediaItem[] = [];
+        const warnings: SheetWarning[] = [];
 
-      rows.forEach((rawRow, idx) => {
-        if (isBlankRow(rawRow)) return;
-        const parsed = MediaRowSchema.safeParse(padRow(rawRow, 6));
-        if (parsed.success) {
-          media.push(parsed.data);
-        } else {
-          warnings.push({
-            tab: "Media",
-            rowNumber: idx + 2,
-            message: parsed.error.issues.map((i) => i.message).join("; "),
-          });
-        }
-      });
+        rows.forEach((rawRow, idx) => {
+          if (isBlankRow(rawRow)) return;
+          const parsed = MediaRowSchema.safeParse(padRow(rawRow, 6));
+          if (parsed.success) {
+            media.push(parsed.data);
+          } else {
+            warnings.push({
+              tab: "Media",
+              rowNumber: idx + 2,
+              message: parsed.error.issues.map((i) => i.message).join("; "),
+            });
+          }
+        });
 
-      return {
-        media: media.length > 0 ? media : import.meta.env.DEV ? [...demoStore.media] : [],
-        warnings,
-      };
-    } catch {
-      return { media: import.meta.env.DEV ? [...demoStore.media] : [], warnings: [] };
-    }
-  });
+        return {
+          media: media.length > 0 ? media : import.meta.env.DEV ? [...demoStore.media] : [],
+          warnings,
+        };
+      },
+      locals
+    );
+  } catch (err) {
+    console.warn(
+      "[Media Resilience] Google Sheets Media tab unavailable:",
+      err instanceof Error ? err.message : err
+    );
+    return { media: import.meta.env.DEV ? [...demoStore.media] : [], warnings: [] };
+  }
 }
 
 export async function getMedia(locals?: App.Locals): Promise<MediaItem[]> {
@@ -143,38 +165,46 @@ export async function getBoardMembersWithWarnings(
     return { board: [...demoStore.board], warnings: [] };
   }
 
-  return cachedFetchJson("board", 60, async () => {
-    try {
-      const rows = await readSheetValues("Board!A2:E", locals);
-      const board: BoardMember[] = [];
-      const warnings: SheetWarning[] = [];
+  try {
+    return await cachedFetchJson(
+      "board",
+      60,
+      async () => {
+        const rows = await readSheetValues("Board!A2:E", locals);
+        const board: BoardMember[] = [];
+        const warnings: SheetWarning[] = [];
 
-      rows.forEach((rawRow, idx) => {
-        if (isBlankRow(rawRow)) return;
-        const parsed = BoardMemberRowSchema.safeParse(padRow(rawRow, 5));
-        if (parsed.success) {
-          if (parsed.data.active) {
-            board.push(parsed.data);
+        rows.forEach((rawRow, idx) => {
+          if (isBlankRow(rawRow)) return;
+          const parsed = BoardMemberRowSchema.safeParse(padRow(rawRow, 5));
+          if (parsed.success) {
+            if (parsed.data.active) {
+              board.push(parsed.data);
+            }
+          } else {
+            warnings.push({
+              tab: "Board",
+              rowNumber: idx + 2,
+              message: parsed.error.issues.map((i) => i.message).join("; "),
+            });
           }
-        } else {
-          warnings.push({
-            tab: "Board",
-            rowNumber: idx + 2,
-            message: parsed.error.issues.map((i) => i.message).join("; "),
-          });
-        }
-      });
+        });
 
-      board.sort((a, b) => a.order - b.order);
-      return {
-        board: board.length > 0 ? board : import.meta.env.DEV ? [...demoStore.board] : [],
-        warnings,
-      };
-    } catch {
-      // Tab may not exist yet in sheet
-      return { board: import.meta.env.DEV ? [...demoStore.board] : [], warnings: [] };
-    }
-  });
+        board.sort((a, b) => a.order - b.order);
+        return {
+          board: board.length > 0 ? board : import.meta.env.DEV ? [...demoStore.board] : [],
+          warnings,
+        };
+      },
+      locals
+    );
+  } catch (err) {
+    console.warn(
+      "[Board Resilience] Google Sheets Board tab unavailable:",
+      err instanceof Error ? err.message : err
+    );
+    return { board: import.meta.env.DEV ? [...demoStore.board] : [], warnings: [] };
+  }
 }
 
 export async function getBoardMembers(locals?: App.Locals): Promise<BoardMember[]> {
@@ -189,39 +219,51 @@ export async function getLeadershipWithWarnings(
     return { leadership: [...demoStore.leadership], warnings: [] };
   }
 
-  return cachedFetchJson("leadership", 60, async () => {
-    try {
-      const rows = await readSheetValues("Leadership!A2:G", locals);
-      const leadership: LeadershipMember[] = [];
-      const warnings: SheetWarning[] = [];
+  try {
+    return await cachedFetchJson(
+      "leadership",
+      60,
+      async () => {
+        const rows = await readSheetValues("Leadership!A2:G", locals);
+        const leadership: LeadershipMember[] = [];
+        const warnings: SheetWarning[] = [];
 
-      rows.forEach((rawRow, idx) => {
-        if (isBlankRow(rawRow)) return;
-        const parsed = LeadershipRowSchema.safeParse(padRow(rawRow, 7));
-        if (parsed.success) {
-          if (parsed.data.active) {
-            leadership.push(parsed.data);
+        rows.forEach((rawRow, idx) => {
+          if (isBlankRow(rawRow)) return;
+          const parsed = LeadershipRowSchema.safeParse(padRow(rawRow, 7));
+          if (parsed.success) {
+            if (parsed.data.active) {
+              leadership.push(parsed.data);
+            }
+          } else {
+            warnings.push({
+              tab: "Leadership",
+              rowNumber: idx + 2,
+              message: parsed.error.issues.map((i) => i.message).join("; "),
+            });
           }
-        } else {
-          warnings.push({
-            tab: "Leadership",
-            rowNumber: idx + 2,
-            message: parsed.error.issues.map((i) => i.message).join("; "),
-          });
-        }
-      });
+        });
 
-      leadership.sort((a, b) => a.order - b.order);
-      return {
-        leadership:
-          leadership.length > 0 ? leadership : import.meta.env.DEV ? [...demoStore.leadership] : [],
-        warnings,
-      };
-    } catch {
-      // Tab may not exist yet in sheet
-      return { leadership: import.meta.env.DEV ? [...demoStore.leadership] : [], warnings: [] };
-    }
-  });
+        leadership.sort((a, b) => a.order - b.order);
+        return {
+          leadership:
+            leadership.length > 0
+              ? leadership
+              : import.meta.env.DEV
+                ? [...demoStore.leadership]
+                : [],
+          warnings,
+        };
+      },
+      locals
+    );
+  } catch (err) {
+    console.warn(
+      "[Leadership Resilience] Google Sheets Leadership tab unavailable:",
+      err instanceof Error ? err.message : err
+    );
+    return { leadership: import.meta.env.DEV ? [...demoStore.leadership] : [], warnings: [] };
+  }
 }
 
 export async function getLeadership(locals?: App.Locals): Promise<LeadershipMember[]> {
@@ -236,43 +278,51 @@ export async function getGivingTiersWithWarnings(
     return { givingTiers: [...demoStore.givingTiers], warnings: [] };
   }
 
-  return cachedFetchJson("giving_tiers", 60, async () => {
-    try {
-      const rows = await readSheetValues("Giving_Tiers!A2:E", locals);
-      const givingTiers: GivingTier[] = [];
-      const warnings: SheetWarning[] = [];
+  try {
+    return await cachedFetchJson(
+      "giving_tiers",
+      60,
+      async () => {
+        const rows = await readSheetValues("Giving_Tiers!A2:E", locals);
+        const givingTiers: GivingTier[] = [];
+        const warnings: SheetWarning[] = [];
 
-      rows.forEach((rawRow, idx) => {
-        if (isBlankRow(rawRow)) return;
-        const parsed = GivingTierRowSchema.safeParse(padRow(rawRow, 5));
-        if (parsed.success) {
-          if (parsed.data.active) {
-            givingTiers.push(parsed.data);
+        rows.forEach((rawRow, idx) => {
+          if (isBlankRow(rawRow)) return;
+          const parsed = GivingTierRowSchema.safeParse(padRow(rawRow, 5));
+          if (parsed.success) {
+            if (parsed.data.active) {
+              givingTiers.push(parsed.data);
+            }
+          } else {
+            warnings.push({
+              tab: "Giving_Tiers",
+              rowNumber: idx + 2,
+              message: parsed.error.issues.map((i) => i.message).join("; "),
+            });
           }
-        } else {
-          warnings.push({
-            tab: "Giving_Tiers",
-            rowNumber: idx + 2,
-            message: parsed.error.issues.map((i) => i.message).join("; "),
-          });
-        }
-      });
+        });
 
-      givingTiers.sort((a, b) => a.order - b.order);
-      return {
-        givingTiers:
-          givingTiers.length > 0
-            ? givingTiers
-            : import.meta.env.DEV
-              ? [...demoStore.givingTiers]
-              : [],
-        warnings,
-      };
-    } catch {
-      // Tab may not exist yet in sheet
-      return { givingTiers: import.meta.env.DEV ? [...demoStore.givingTiers] : [], warnings: [] };
-    }
-  });
+        givingTiers.sort((a, b) => a.order - b.order);
+        return {
+          givingTiers:
+            givingTiers.length > 0
+              ? givingTiers
+              : import.meta.env.DEV
+                ? [...demoStore.givingTiers]
+                : [],
+          warnings,
+        };
+      },
+      locals
+    );
+  } catch (err) {
+    console.warn(
+      "[Giving Tiers Resilience] Google Sheets Giving_Tiers tab unavailable:",
+      err instanceof Error ? err.message : err
+    );
+    return { givingTiers: import.meta.env.DEV ? [...demoStore.givingTiers] : [], warnings: [] };
+  }
 }
 
 export async function getGivingTiers(locals?: App.Locals): Promise<GivingTier[]> {

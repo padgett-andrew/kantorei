@@ -22,6 +22,17 @@ export function toAbsoluteUrl(pathOrUrl: string, locals?: App.Locals): string {
   return `${siteUrl}${cleanPath}`;
 }
 
+/**
+ * Safely serializes JSON-LD payloads for embedding inside `<script type="application/ld+json">`,
+ * escaping `<` as `\u003c` (plus line/paragraph separators) to prevent `</script>` breakout XSS.
+ */
+export function serializeJsonLd(schema: unknown): string {
+  return JSON.stringify(schema)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 export const DEFAULT_SEO_KEYWORDS = [
   "choral music twin cities",
   "best choirs in the twin cities",

@@ -88,7 +88,7 @@ export default function NewsletterCompactForm({
         <button
           type="submit"
           disabled={status === "submitting"}
-          className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gold-500 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-md transition hover:bg-copper-600 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-copper-600 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-md transition hover:bg-copper-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {status === "submitting" ? (
             <>
@@ -101,12 +101,14 @@ export default function NewsletterCompactForm({
         </button>
       </div>
 
-      {status === "error" && (
-        <p className="flex items-center gap-1.5 text-xs text-rose-300">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-          <span>{errorMessage}</span>
-        </p>
-      )}
+      <div aria-live="polite">
+        {status === "error" && (
+          <p role="alert" className="flex items-center gap-1.5 text-xs text-rose-300">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{errorMessage}</span>
+          </p>
+        )}
+      </div>
     </form>
   );
 }

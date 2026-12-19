@@ -127,6 +127,9 @@ export default function AbsenceManager({
     setClearingId(eventId);
     setFeedback(null);
 
+    const previousAbsences = absences;
+    const previousRosterAbsences = rosterAbsences;
+
     setAbsences((prev) =>
       prev.map((a) => (a.eventId === eventId ? { ...a, status: "Cleared" } : a))
     );
@@ -139,7 +142,12 @@ export default function AbsenceManager({
     );
 
     try {
-      setFeedback(await withdrawAbsenceNotice(eventId, date));
+      const result = await withdrawAbsenceNotice(eventId, date);
+      if (result.type === "error") {
+        setAbsences(previousAbsences);
+        setRosterAbsences(previousRosterAbsences);
+      }
+      setFeedback(result);
     } finally {
       setClearingId(null);
     }

@@ -1,42 +1,129 @@
-import { CheckCircle2, RefreshCw, Wifi, WifiOff, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, RefreshCw, Wifi, WifiOff, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
+  clearSyncErrors,
   flushOfflineQueue,
   getPendingMutations,
+  getSyncErrors,
+  type OfflineSyncError,
   type QueuedMutation,
 } from "../../lib/offline-queue";
+
+interface BannerPresentation {
+  toneClass: string;
+  heading: string;
+  detail: string;
+  icon: "error" | "offline" | "syncing" | "reconnected" | "pending";
+}
+
+function resolveBannerPresentation(params: {
+  latestError: OfflineSyncError | null;
+  isOffline: boolean;
+  isSyncing: boolean;
+  justReconnected: boolean;
+  pendingCount: number;
+}): BannerPresentation {
+  const { latestError, isOffline, isSyncing, justReconnected, pendingCount } = params;
+  const plural = pendingCount === 1 ? "notice" : "notices";
+
+  if (latestError) {
+    return {
+      toneClass: "border-rose-400/80 bg-rose-50/95 text-rose-950",
+      heading: latestError.requiresReauth
+        ? "Sign-In Required to Sync"
+        : latestError.status === 409
+          ? "Sync Conflict"
+          : "Sync Failed",
+      detail: `${latestError.label}: ${latestError.reason}`,
+      icon: "error",
+    };
+  }
+  if (isOffline) {
+    return {
+      toneClass: "border-amber-400/80 bg-amber-50/95 text-amber-950",
+      heading: "Offline in Rehearsal",
+      detail:
+        pendingCount > 0
+          ? `${pendingCount} ${plural} queued for sync`
+          : "Viewing cached schedule & notes",
+      icon: "offline",
+    };
+  }
+  if (isSyncing) {
+    return {
+      toneClass: "border-copper-300/80 bg-[#FAF7F2]/95 text-stone-900",
+      heading: "Syncing notices…",
+      detail: "Sending queued notices to director",
+      icon: "syncing",
+    };
+  }
+  if (justReconnected) {
+    return {
+      toneClass: "border-emerald-400/80 bg-emerald-50/95 text-emerald-950",
+      heading: "Back Online",
+      detail: "All rehearsal data refreshed",
+      icon: "reconnected",
+    };
+  }
+  return {
+    toneClass: "border-copper-300/80 bg-[#FAF7F2]/95 text-stone-900",
+    heading: "Pending Sync",
+    detail: `${pendingCount} ${plural} waiting for network`,
+    icon: "pending",
+  };
+}
+
+function BannerIcon({ kind }: { kind: BannerPresentation["icon"] }) {
+  switch (kind) {
+    case "error":
+      return <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />;
+    case "offline":
+      return <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />;
+    case "syncing":
+      return (
+        <RefreshCw
+          className="mt-0.5 h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-copper-600"
+          aria-hidden="true"
+        />
+      );
+    case "reconnected":
+      return (
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+      );
+    default:
+      return <Wifi className="mt-0.5 h-4 w-4 shrink-0 text-copper-600" aria-hidden="true" />;
+  }
+}
 
 export default function OfflineStatusBanner() {
   const [isOffline, setIsOffline] = useState(false);
   const [justReconnected, setJustReconnected] = useState(false);
   const [pendingItems, setPendingItems] = useState<QueuedMutation[]>([]);
+  const [syncErrors, setSyncErrors] = useState<OfflineSyncError[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    // Initial check
     if (typeof navigator !== "undefined") {
       setIsOffline(!navigator.onLine);
     }
     setPendingItems(getPendingMutations());
+    setSyncErrors(getSyncErrors());
+
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     function handleOnline() {
       setIsOffline(false);
       setJustReconnected(true);
       setDismissed(false);
-
-      // Trigger automatic outbox sync
       setIsSyncing(true);
       void flushOfflineQueue().finally(() => {
         setIsSyncing(false);
         setPendingItems(getPendingMutations());
+        setSyncErrors(getSyncErrors());
       });
-
-      // Clear the "Just Reconnected" banner after 4 seconds
-      const timer = setTimeout(() => {
-        setJustReconnected(false);
-      }, 4000);
-      return () => clearTimeout(timer);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(() => setJustReconnected(false), 4000);
     }
 
     function handleOffline() {
@@ -47,85 +134,86 @@ export default function OfflineStatusBanner() {
 
     function handleOutboxUpdate(e: Event) {
       const custom = e as CustomEvent<{ count: number; items: QueuedMutation[] }>;
-      if (custom.detail?.items) {
-        setPendingItems(custom.detail.items);
-      } else {
-        setPendingItems(getPendingMutations());
-      }
+      setPendingItems(custom.detail?.items ?? getPendingMutations());
+    }
+
+    function handleOutboxError(e: Event) {
+      const custom = e as CustomEvent<{ errors?: OfflineSyncError[] }>;
+      const nextErrors = custom.detail?.errors ?? getSyncErrors();
+      setSyncErrors(nextErrors);
+      if (nextErrors.length > 0) setDismissed(false);
     }
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     window.addEventListener("kantorei:outbox-updated", handleOutboxUpdate);
+    window.addEventListener("kantorei:outbox-error", handleOutboxError);
 
     return () => {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("kantorei:outbox-updated", handleOutboxUpdate);
+      window.removeEventListener("kantorei:outbox-error", handleOutboxError);
     };
   }, []);
 
-  // If online and nothing pending, hide banner
-  if (dismissed || (!isOffline && !justReconnected && pendingItems.length === 0)) {
+  const latestError = syncErrors[0] ?? null;
+  if (dismissed || (!isOffline && !justReconnected && pendingItems.length === 0 && !latestError)) {
     return null;
   }
+
+  const presentation = resolveBannerPresentation({
+    latestError,
+    isOffline,
+    isSyncing,
+    justReconnected,
+    pendingCount: pendingItems.length,
+  });
+
+  const currentNext =
+    typeof window !== "undefined"
+      ? encodeURIComponent(window.location.pathname + window.location.search)
+      : encodeURIComponent("/portal");
+
+  const handleDismiss = () => {
+    if (latestError) {
+      clearSyncErrors();
+      setSyncErrors([]);
+    }
+    setDismissed(true);
+  };
 
   return (
     <aside
       aria-label="Network Connectivity & Sync Status"
+      aria-live="polite"
       className="fixed bottom-20 left-4 right-4 z-40 mx-auto max-w-sm transition-all sm:bottom-6 sm:left-auto sm:right-6"
     >
       <div
-        className={`flex items-center justify-between gap-3 rounded-sm border px-3.5 py-2.5 shadow-lg backdrop-blur-md transition-colors ${
-          isOffline
-            ? "border-amber-400/80 bg-amber-50/95 text-amber-950"
-            : justReconnected
-              ? "border-emerald-400/80 bg-emerald-50/95 text-emerald-950"
-              : "border-copper-300/80 bg-[#FAF7F2]/95 text-stone-900"
-        }`}
+        role={latestError ? "alert" : "status"}
+        className={`flex items-center justify-between gap-3 rounded-sm border px-3.5 py-2.5 shadow-lg backdrop-blur-md transition-colors ${presentation.toneClass}`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          {isOffline ? (
-            <WifiOff className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-          ) : isSyncing ? (
-            <RefreshCw
-              className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-copper-600"
-              aria-hidden="true"
-            />
-          ) : justReconnected ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-          ) : (
-            <Wifi className="h-4 w-4 shrink-0 text-copper-600" aria-hidden="true" />
-          )}
-
+        <div className="flex items-start gap-2.5 min-w-0">
+          <BannerIcon kind={presentation.icon} />
           <div className="min-w-0">
-            <p className="text-xs font-semibold leading-tight">
-              {isOffline
-                ? "Offline in Rehearsal"
-                : isSyncing
-                  ? "Syncing notices…"
-                  : justReconnected
-                    ? "Back Online"
-                    : "Pending Sync"}
-            </p>
-            <p className="mt-0.5 truncate text-[11px] opacity-80">
-              {isOffline
-                ? pendingItems.length > 0
-                  ? `${pendingItems.length} notice${pendingItems.length > 1 ? "s" : ""} queued for sync`
-                  : "Viewing cached schedule & notes"
-                : isSyncing
-                  ? "Sending queued notices to director"
-                  : justReconnected
-                    ? "All rehearsal data refreshed"
-                    : `${pendingItems.length} notice waiting for network`}
-            </p>
+            <p className="text-xs font-semibold leading-tight">{presentation.heading}</p>
+            <p className="mt-0.5 text-xs opacity-85 leading-snug">{presentation.detail}</p>
+            {latestError?.requiresReauth && (
+              <a
+                href={`/login?next=${currentNext}`}
+                className="mt-1.5 inline-flex min-h-[36px] items-center rounded-xs bg-rose-700 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-rose-800"
+              >
+                Sign In Again
+              </a>
+            )}
           </div>
         </div>
 
         <button
           type="button"
-          onClick={() => setDismissed(true)}
-          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-xs opacity-60 transition hover:opacity-100"
+          onClick={handleDismiss}
+          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-xs opacity-70 transition hover:opacity-100"
           aria-label="Dismiss offline status banner"
         >
           <X className="h-3.5 w-3.5" />

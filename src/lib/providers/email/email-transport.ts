@@ -163,6 +163,7 @@ export async function sendResendMail(params: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
+      signal: AbortSignal.timeout(8_000),
       body: JSON.stringify({
         from: fromEmail,
         to: finalTo,

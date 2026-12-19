@@ -20,6 +20,50 @@ export function getTodayIso(timeZone = "America/Chicago"): string {
   }
 }
 
+/**
+ * Validates a `?next=` redirect target to a safe same-origin relative path (`/^\/(?!\/)/`),
+ * rejecting absolute URLs, protocol-relative URLs (`//evil.com`), backslashes, and control chars
+ * while preserving query strings and hashes.
+ */
+export function sanitizeNextPath(raw?: string | null, fallback = "/portal"): string {
+  if (!raw || typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed || /[\r\n\0\\]/.test(trimmed)) return fallback;
+  if (!/^\/(?!\/)/.test(trimmed)) return fallback;
+
+  try {
+    const parsed = new URL(trimmed, "https://kantorei.net");
+    if (parsed.origin !== "https://kantorei.net" || !parsed.pathname.startsWith("/")) {
+      return fallback;
+    }
+    if (parsed.pathname === "/api/auth/logout") {
+      return fallback;
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Derives the current choral season string (e.g. "2026–2027") dynamically from `Config.Current_Season`
+ * or the current date in Central Time (choral seasons start in August).
+ */
+export function resolveCurrentSeason(config?: {
+  Current_Season?: string;
+  Calendar_Timezone?: string;
+}): string {
+  const configured = config?.Current_Season?.trim();
+  if (configured) return configured;
+
+  const today = getTodayIso(config?.Calendar_Timezone || "America/Chicago");
+  const [yearStr, monthStr] = today.split("-");
+  const year = Number(yearStr) || new Date().getFullYear();
+  const month = Number(monthStr) || new Date().getMonth() + 1;
+  const startYear = month >= 8 ? year : year - 1;
+  return `${startYear}–${startYear + 1}`;
+}
+
 export function formatEventDate(isoDate: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
   if (!match) return isoDate;

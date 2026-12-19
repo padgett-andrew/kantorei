@@ -2,13 +2,14 @@
 import PublicLayout from '../layouts/PublicLayout.astro';
 import LoginCard from '../components/portal/LoginCard';
 import { isDevPreviewEnabled } from '../lib/env';
+import { sanitizeNextPath } from '../lib/domain/utils';
 import { getPortalConfig } from '../lib/providers/google/sheets-config';
 import { getRoster } from '../lib/providers/google/sheets-operations';
 
 const errorParam = Astro.url.searchParams.get('error') ?? undefined;
-const nextPath = Astro.url.searchParams.get('next') ?? '/portal';
+const nextPath = sanitizeNextPath(Astro.url.searchParams.get('next'), '/portal');
 
-// If already signed in via real session (and no error), go straight to /portal
+// If already signed in via real session (and no error), go straight to validated nextPath
 if (Astro.locals.singer && !Astro.locals.isDevPreview && !errorParam) {
   return Astro.redirect(nextPath);
 }
@@ -20,10 +21,11 @@ const [config, allSingers] = await Promise.all([
 ]);
 
 const choirName = config.Choir_Name || 'Kantorei';
+const conductorName = config.Conductor_Name || 'our Artistic Director';
 const publicContactEmail = config.Contact_Email || 'info@kantorei.net';
 const auditionsTimingNote =
   config.Auditions_Timing_Note ||
-  'We hold auditions in the Spring (usually mid-May) and the Fall (mid-August) to fill out a roster of singers for the coming season. Auditions are heard by Artistic Director Adam Reinwald and section leaders, and consist of singing a prepared selection a cappella, some basic musicianship checks, and a brief interview. Inquiries and submissions are warmly welcomed year-round. Come sing with us!';
+  `We hold auditions in the Spring (usually mid-May) and the Fall (mid-August) to fill out a roster of singers for the coming season. Auditions are heard by Artistic Director ${conductorName} and section leaders, and consist of singing a prepared selection a cappella, some basic musicianship checks, and a brief interview. Inquiries and submissions are warmly welcomed year-round. Come sing with us!`;
 const auditionsBlurb =
   config.Auditions_Blurb ||
   'We welcome inquiries from experienced Twin Cities choral singers across all voice parts who share our commitment to vocal health, independent preparation, and expressive a cappella ensemble singing.';
@@ -128,7 +130,7 @@ if (devAvailable) {
             </li>
             <li class="flex items-start gap-2.5">
               <span class="mt-2 h-1 w-1 shrink-0 rounded-full bg-copper-600" aria-hidden="true"></span>
-              <span>Prepared a cappella selection, musicianship checks, and brief conversation with Artistic Director Adam Reinwald and section leaders</span>
+              <span>Prepared a cappella selection, musicianship checks, and brief conversation with Artistic Director {conductorName} and section leaders</span>
             </li>
             <li class="flex items-start gap-2.5">
               <span class="mt-2 h-1 w-1 shrink-0 rounded-full bg-copper-600" aria-hidden="true"></span>
@@ -155,7 +157,7 @@ if (devAvailable) {
         </div>
 
         <div class="rounded-sm border border-stone-200/90 bg-[#FAF7F2] px-5 py-4 text-xs leading-relaxed text-stone-600">
-          <strong class="font-semibold text-navy-950">Questions about auditioning?</strong> Write to Artistic Director Adam Reinwald at{' '}
+          <strong class="font-semibold text-navy-950">Questions about auditioning?</strong> Write to Artistic Director {conductorName} at{' '}
           <a href={`mailto:${publicContactEmail}`} class="text-navy-950 underline decoration-copper-500 underline-offset-2 hover:text-copper-700">
             {publicContactEmail}
           </a>.

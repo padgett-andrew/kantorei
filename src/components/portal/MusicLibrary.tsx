@@ -34,6 +34,17 @@ export default function MusicLibrary({ singer, pieces, initialDocs, repertoireDr
   const [filterMode, setFilterMode] = useState<"all" | "my-part">("all");
   const [selectedConcertId, setSelectedConcertId] = useState<string>("all");
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("kantorei_music_filter");
+      if (saved === "all" || saved === "my-part") {
+        setFilterMode(saved);
+      }
+    } catch {
+      // Ignore restricted storage environments
+    }
+  }, []);
+
   function handleFilterModeChange(mode: "all" | "my-part") {
     setFilterMode(mode);
     try {

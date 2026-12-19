@@ -2,10 +2,12 @@ import type { APIRoute } from "astro";
 import {
   createSessionToken,
   matchRosterEmail,
+  OAUTH_NEXT_COOKIE,
   OAUTH_STATE_COOKIE,
   OAUTH_VERIFIER_COOKIE,
   setSessionCookie,
 } from "../../../../lib/auth";
+import { sanitizeNextPath } from "../../../../lib/domain/utils";
 import {
   exchangeGoogleCodeForVerifiedEmail,
   getGoogleOAuthConfig,
@@ -23,9 +25,11 @@ export const GET: APIRoute = async ({ url, cookies, locals, redirect }) => {
   const state = url.searchParams.get("state");
   const storedState = cookies.get(OAUTH_STATE_COOKIE)?.value;
   const codeVerifier = cookies.get(OAUTH_VERIFIER_COOKIE)?.value;
+  const storedNext = cookies.get(OAUTH_NEXT_COOKIE)?.value;
 
   cookies.delete(OAUTH_STATE_COOKIE, { path: "/" });
   cookies.delete(OAUTH_VERIFIER_COOKIE, { path: "/" });
+  cookies.delete(OAUTH_NEXT_COOKIE, { path: "/" });
 
   if (!code || !state || !storedState || !codeVerifier || state !== storedState) {
     return redirect("/login?error=oauth_state_mismatch");
@@ -53,7 +57,8 @@ export const GET: APIRoute = async ({ url, cookies, locals, redirect }) => {
     const sessionJwt = await createSessionToken(singer, locals, picture);
     setSessionCookie(cookies, sessionJwt, url);
 
-    return redirect("/portal");
+    const safeNext = sanitizeNextPath(storedNext, "/portal");
+    return redirect(safeNext);
   } catch (err) {
     console.error("[Google OAuth Callback Error]", err);
     return redirect("/login?error=oauth_exchange_failed");

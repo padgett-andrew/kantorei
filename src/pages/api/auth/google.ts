@@ -1,9 +1,11 @@
 import type { APIRoute } from "astro";
 import {
   generateRandomUrlSafeString,
+  OAUTH_NEXT_COOKIE,
   OAUTH_STATE_COOKIE,
   OAUTH_VERIFIER_COOKIE,
 } from "../../../lib/auth";
+import { sanitizeNextPath } from "../../../lib/domain/utils";
 import {
   buildGoogleAuthorizationUrl,
   getGoogleOAuthConfig,
@@ -15,6 +17,7 @@ export const GET: APIRoute = async ({ url, cookies, locals, redirect }) => {
     return redirect("/login?error=oauth_not_configured");
   }
 
+  const safeNext = sanitizeNextPath(url.searchParams.get("next"), "/portal");
   const state = generateRandomUrlSafeString(24);
   const codeVerifier = generateRandomUrlSafeString(32);
   const authUrl = await buildGoogleAuthorizationUrl({
@@ -35,6 +38,7 @@ export const GET: APIRoute = async ({ url, cookies, locals, redirect }) => {
 
   cookies.set(OAUTH_STATE_COOKIE, state, cookieOpts);
   cookies.set(OAUTH_VERIFIER_COOKIE, codeVerifier, cookieOpts);
+  cookies.set(OAUTH_NEXT_COOKIE, safeNext, cookieOpts);
 
   return redirect(authUrl);
 };

@@ -54,10 +54,14 @@ function formatIcsLocalDateTime(isoDate: string, hours: number, minutes: number)
   return `${compactDate}T${hh}${mm}00`;
 }
 
-function addDaysCompact(isoDate: string, days: number): string {
+function addDaysIso(isoDate: string, days: number): string {
   const [y = 2026, m = 1, d = 1] = isoDate.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + days));
-  return dt.toISOString().slice(0, 10).replace(/-/g, "");
+  return dt.toISOString().slice(0, 10);
+}
+
+function addDaysCompact(isoDate: string, days: number): string {
+  return addDaysIso(isoDate, days).replace(/-/g, "");
 }
 
 function escapeIcsText(value: string): string {
@@ -66,6 +70,73 @@ function escapeIcsText(value: string): string {
     .replace(/;/g, "\\;")
     .replace(/,/g, "\\,")
     .replace(/\r?\n/g, "\\n");
+}
+
+function getCentralVTimezoneLines(timeZone: string): string[] {
+  if (timeZone !== "America/Chicago") return [];
+  return [
+    "BEGIN:VTIMEZONE",
+    "TZID:America/Chicago",
+    "X-LIC-LOCATION:America/Chicago",
+    "BEGIN:DAYLIGHT",
+    "TZOFFSETFROM:-0600",
+    "TZOFFSETTO:-0500",
+    "TZNAME:CDT",
+    "DTSTART:19700308T020000",
+    "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU",
+    "END:DAYLIGHT",
+    "BEGIN:STANDARD",
+    "TZOFFSETFROM:-0500",
+    "TZOFFSETTO:-0600",
+    "TZNAME:CST",
+    "DTSTART:19701101T020000",
+    "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU",
+    "END:STANDARD",
+    "END:VTIMEZONE",
+  ];
+}
+
+function buildEventTimeLines(ev: ScheduleEvent, timeZone: string): string[] {
+  const rangeParts = ev.time.split(/\s*[-–—]\s*/);
+  const startClock = rangeParts[0] ? parseClockTime(rangeParts[0]) : null;
+  const endClock = rangeParts[1] ? parseClockTime(rangeParts[1]) : null;
+
+  if (!startClock) {
+    return [
+      `DTSTART;VALUE=DATE:${ev.date.replace(/-/g, "")}`,
+      `DTEND;VALUE=DATE:${addDaysCompact(ev.date, 1)}`,
+    ];
+  }
+
+  const startMinutes = startClock.hours * 60 + startClock.minutes;
+  let endDateIso = ev.date;
+  let endHours: number;
+  let endMinutesOfHour: number;
+
+  if (endClock) {
+    const parsedEndTotal = endClock.hours * 60 + endClock.minutes;
+    if (parsedEndTotal <= startMinutes) {
+      endDateIso = addDaysIso(ev.date, 1);
+    }
+    endHours = endClock.hours;
+    endMinutesOfHour = endClock.minutes;
+  } else {
+    const defaultEndTotal = startMinutes + 120;
+    if (defaultEndTotal >= 24 * 60) {
+      endDateIso = addDaysIso(ev.date, 1);
+    }
+    endHours = Math.floor((defaultEndTotal % (24 * 60)) / 60);
+    endMinutesOfHour = defaultEndTotal % 60;
+  }
+
+  return [
+    `DTSTART;TZID=${timeZone}:${formatIcsLocalDateTime(
+      ev.date,
+      startClock.hours,
+      startClock.minutes
+    )}`,
+    `DTEND;TZID=${timeZone}:${formatIcsLocalDateTime(endDateIso, endHours, endMinutesOfHour)}`,
+  ];
 }
 
 export function buildIcsCalendar(params: {
@@ -87,51 +158,23 @@ export function buildIcsCalendar(params: {
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeIcsText(choirName)} Rehearsals & Concerts`,
     `X-WR-TIMEZONE:${escapeIcsText(timeZone)}`,
+    ...getCentralVTimezoneLines(timeZone),
   ];
 
   for (const ev of events) {
-    const rangeParts = ev.time.split(/\s*[-–—]\s*/);
-    const startClock = rangeParts[0] ? parseClockTime(rangeParts[0]) : null;
-    const endClock = rangeParts[1] ? parseClockTime(rangeParts[1]) : null;
-
     lines.push("BEGIN:VEVENT");
     lines.push(`UID:${ev.eventId}@kantorei-portal`);
     lines.push(`DTSTAMP:${dtStamp}`);
-
-    if (startClock) {
-      const computedEnd = endClock ?? {
-        hours: Math.min(startClock.hours + 2, 23),
-        minutes: startClock.minutes,
-      };
-      lines.push(
-        `DTSTART;TZID=${timeZone}:${formatIcsLocalDateTime(
-          ev.date,
-          startClock.hours,
-          startClock.minutes
-        )}`
-      );
-      lines.push(
-        `DTEND;TZID=${timeZone}:${formatIcsLocalDateTime(
-          ev.date,
-          computedEnd.hours,
-          computedEnd.minutes
-        )}`
-      );
-    } else {
-      lines.push(`DTSTART;VALUE=DATE:${ev.date.replace(/-/g, "")}`);
-      lines.push(`DTEND;VALUE=DATE:${addDaysCompact(ev.date, 1)}`);
-    }
-
+    lines.push(...buildEventTimeLines(ev, timeZone));
     lines.push(`SUMMARY:${escapeIcsText(`[${choirName}] ${ev.title} (${ev.type})`)}`);
     lines.push(`LOCATION:${escapeIcsText(ev.location)}`);
 
     const eventDescription = ev.description || ev.notes || "";
+    const duties = [ev.snack1Name, ev.snack2Name, ev.snack3Name, ev.snack4Name].filter(Boolean);
     const details = [
       `Time: ${ev.time}`,
       eventDescription ? `Details & Focus:\n${eventDescription}` : "",
-      ev.snack1Name || ev.snack2Name || ev.snack3Name || ev.snack4Name
-        ? `Sign-ups / Duties: ${[ev.snack1Name, ev.snack2Name, ev.snack3Name, ev.snack4Name].filter(Boolean).join(", ")}`
-        : "",
+      duties.length > 0 ? `Sign-ups / Duties: ${duties.join(", ")}` : "",
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -141,5 +184,5 @@ export function buildIcsCalendar(params: {
   }
 
   lines.push("END:VCALENDAR");
-  return lines.join("\r\n") + "\r\n";
+  return `${lines.join("\r\n")}\r\n`;
 }

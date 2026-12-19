@@ -2,8 +2,8 @@ import { getEnv } from "./env";
 
 export type CacheTag =
   | "roster"
-  | "schedule"
-  | `schedule:${string}`
+  | "schedule:gcal"
+  | "schedule:sheet"
   | "absences"
   | "concerts"
   | "tickettailor_events"
@@ -22,51 +22,113 @@ export type CacheTag =
   | "strategic-plan"
   | "messages";
 
-interface MemoryCacheEntry {
-  expiresAt: number;
-  json: string;
+type WaitUntilFn = (promise: Promise<unknown>) => void;
+
+export interface CacheFetchOptions {
+  locals?: App.Locals;
+  origin?: string;
+  swrSeconds?: number;
+  waitUntil?: WaitUntilFn;
 }
+
+interface CacheEnvelope<T> {
+  __kantoreiCache: 1;
+  data: T;
+  fetchedAt: number;
+  freshUntil: number;
+  staleUntil: number;
+}
+
+interface MemoryCacheEntry {
+  dataJson: string;
+  fetchedAt: number;
+  freshUntil: number;
+  staleUntil: number;
+}
+
+interface FetchCtx<T> {
+  key: string;
+  tag: CacheTag;
+  ttlMs: number;
+  swrMs: number;
+  edgeCache: Cache | null;
+  waitUntil?: WaitUntilFn;
+  fetcher: () => Promise<T>;
+  staleFallbackJson?: string;
+}
+
+const EDGE_FRESH_HEADER = "X-Cache-Fresh-Until";
+const EDGE_STALE_HEADER = "X-Cache-Stale-Until";
+const DEFAULT_SWR_SECONDS = 86_400;
 
 const memoryCache = new Map<string, MemoryCacheEntry>();
 const persistentMemoryCache = new Map<string, string>();
-let activeCacheOrigin: string | null = null;
+const inFlight = new Map<string, Promise<unknown>>();
+let cacheGeneration = 0;
 
 function normalizeOrigin(raw?: string | null): string | null {
   if (!raw) return null;
   try {
     const parsed = new URL(raw.trim());
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return parsed.origin;
-    }
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.origin : null;
   } catch {
-    // Ignore malformed origin strings
-  }
-  return null;
-}
-
-/**
- * Sets the active request origin (called from middleware) so Cloudflare's `caches.default`
- * keys always match the Worker's active zone host (kantorei.net, kantorei.apadgett.com, workers.dev).
- */
-export function setActiveCacheOrigin(origin: string): void {
-  const normalized = normalizeOrigin(origin);
-  if (normalized) {
-    activeCacheOrigin = normalized;
+    return null;
   }
 }
 
-export function resolveCacheOrigin(explicitOrigin?: string): string {
+function isCacheOptions(
+  input?: string | App.Locals | CacheFetchOptions
+): input is CacheFetchOptions {
   return (
-    normalizeOrigin(explicitOrigin) ||
-    activeCacheOrigin ||
-    normalizeOrigin(getEnv("PUBLIC_SITE_URL")) ||
+    typeof input === "object" &&
+    input !== null &&
+    ("locals" in input || "origin" in input || "swrSeconds" in input || "waitUntil" in input)
+  );
+}
+
+function bindWaitUntil(locals?: App.Locals): WaitUntilFn | undefined {
+  const ctx = locals?.runtime?.ctx;
+  return ctx && typeof ctx.waitUntil === "function" ? ctx.waitUntil.bind(ctx) : undefined;
+}
+
+function resolveOptions(input?: string | App.Locals | CacheFetchOptions) {
+  if (typeof input === "string") {
+    return {
+      explicitOrigin: input,
+      locals: undefined,
+      swrSeconds: DEFAULT_SWR_SECONDS,
+      waitUntil: undefined,
+    };
+  }
+  if (isCacheOptions(input)) {
+    return {
+      explicitOrigin: input.origin,
+      locals: input.locals,
+      swrSeconds: input.swrSeconds ?? DEFAULT_SWR_SECONDS,
+      waitUntil: input.waitUntil ?? bindWaitUntil(input.locals),
+    };
+  }
+  return {
+    explicitOrigin: undefined,
+    locals: input,
+    swrSeconds: DEFAULT_SWR_SECONDS,
+    waitUntil: bindWaitUntil(input),
+  };
+}
+
+export function resolveCacheOrigin(originOrLocals?: string | App.Locals): string {
+  const explicit = typeof originOrLocals === "string" ? originOrLocals : undefined;
+  const locals = typeof originOrLocals === "object" ? originOrLocals : undefined;
+  return (
+    normalizeOrigin(explicit) ||
+    normalizeOrigin(locals?.requestOrigin) ||
+    normalizeOrigin(getEnv("PUBLIC_SITE_URL", locals)) ||
     "https://kantorei.net"
   );
 }
 
-export function buildCacheUrl(tag: CacheTag, explicitOrigin?: string): string {
-  const origin = resolveCacheOrigin(explicitOrigin);
-  return `${origin}/__kantorei_cache__/v4/${encodeURIComponent(tag)}`;
+export function buildCacheUrl(tag: CacheTag, originOrLocals?: string | App.Locals): string {
+  return `${resolveCacheOrigin(originOrLocals)}/__kantorei_cache__/v5/${encodeURIComponent(tag)}`;
 }
 
 function getEdgeCache(): Cache | null {
@@ -75,122 +137,221 @@ function getEdgeCache(): Cache | null {
       return (caches as unknown as { default: Cache }).default;
     }
   } catch {
-    // Fallback to memory cache in non-worker environments
+    // Non-worker runtime
   }
   return null;
+}
+
+function isCacheEnvelope<T>(value: unknown): value is CacheEnvelope<T> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as Record<string, unknown>).__kantoreiCache === 1 &&
+    "data" in value &&
+    typeof (value as Record<string, unknown>).fetchedAt === "number"
+  );
+}
+
+function writeEdgeEnvelope<T>(
+  edgeCache: Cache | null,
+  key: string,
+  envelope: CacheEnvelope<T>,
+  waitUntil?: WaitUntilFn
+): void {
+  if (!edgeCache) return;
+  const maxAgeSec = Math.max(1, Math.ceil((envelope.staleUntil - Date.now()) / 1000));
+  const response = new Response(JSON.stringify(envelope), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": `public, max-age=${maxAgeSec}`,
+      [EDGE_FRESH_HEADER]: String(envelope.freshUntil),
+      [EDGE_STALE_HEADER]: String(envelope.staleUntil),
+    },
+  });
+  const putPromise = edgeCache.put(key, response).catch(() => undefined);
+  if (waitUntil) waitUntil(putPromise);
+  else void putPromise;
+}
+
+async function readEdgeEnvelope<T>(
+  edgeCache: Cache,
+  key: string,
+  fallbackTtlMs: number,
+  fallbackSwrMs: number
+): Promise<CacheEnvelope<T> | null> {
+  try {
+    const matched = await edgeCache.match(key);
+    if (!matched) return null;
+    const parsed: unknown = JSON.parse(await matched.text());
+    if (isCacheEnvelope<T>(parsed)) {
+      const freshUntil =
+        Number.isFinite(parsed.freshUntil) && parsed.freshUntil > 0
+          ? parsed.freshUntil
+          : Number(matched.headers.get(EDGE_FRESH_HEADER) ?? 0) || parsed.fetchedAt + fallbackTtlMs;
+      const staleUntil =
+        Number.isFinite(parsed.staleUntil) && parsed.staleUntil > 0
+          ? parsed.staleUntil
+          : Number(matched.headers.get(EDGE_STALE_HEADER) ?? 0) || freshUntil + fallbackSwrMs;
+      return {
+        __kantoreiCache: 1,
+        data: parsed.data,
+        fetchedAt: parsed.fetchedAt,
+        freshUntil,
+        staleUntil,
+      };
+    }
+    const now = Date.now();
+    return {
+      __kantoreiCache: 1,
+      data: parsed as T,
+      fetchedAt: now,
+      freshUntil: now + fallbackTtlMs,
+      staleUntil: now + fallbackTtlMs + fallbackSwrMs,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function startDedupedFetch<T>(ctx: FetchCtx<T>): Promise<T> {
+  const gen = cacheGeneration;
+  const promise = (async () => {
+    try {
+      const freshData = await ctx.fetcher();
+      if (cacheGeneration === gen) {
+        const now = Date.now();
+        const freshUntil = now + ctx.ttlMs;
+        const staleUntil = freshUntil + ctx.swrMs;
+        const dataJson = JSON.stringify(freshData);
+        memoryCache.set(ctx.key, { dataJson, fetchedAt: now, freshUntil, staleUntil });
+        persistentMemoryCache.set(ctx.key, dataJson);
+        writeEdgeEnvelope(
+          ctx.edgeCache,
+          ctx.key,
+          { __kantoreiCache: 1, data: freshData, fetchedAt: now, freshUntil, staleUntil },
+          ctx.waitUntil
+        );
+      }
+      return freshData;
+    } catch (err) {
+      const fallbackJson = ctx.staleFallbackJson ?? persistentMemoryCache.get(ctx.key);
+      if (fallbackJson !== undefined) {
+        console.warn(
+          `[Cache Resilience] Fetch failed for tag "${ctx.tag}". Serving stale cached data. Reason:`,
+          err instanceof Error ? err.message : err
+        );
+        return JSON.parse(fallbackJson) as T;
+      }
+      throw err;
+    }
+  })();
+
+  inFlight.set(ctx.key, promise);
+  const cleanup = () => {
+    if (inFlight.get(ctx.key) === promise) inFlight.delete(ctx.key);
+  };
+  void promise.then(cleanup, cleanup);
+  return promise;
+}
+
+function triggerBackgroundRefresh<T>(ctx: FetchCtx<T>): void {
+  if (inFlight.has(ctx.key)) return;
+  const refresh = startDedupedFetch(ctx).catch(() => undefined);
+  ctx.waitUntil?.(refresh);
 }
 
 export async function cachedFetchJson<T>(
   tag: CacheTag,
   ttlSeconds: number,
   fetcher: () => Promise<T>,
-  explicitOrigin?: string
+  originOrOptions?: string | App.Locals | CacheFetchOptions
 ): Promise<T> {
-  const key = buildCacheUrl(tag, explicitOrigin);
+  const resolved = resolveOptions(originOrOptions);
+  const key = buildCacheUrl(tag, resolved.explicitOrigin ?? resolved.locals);
   const now = Date.now();
-  const effectiveTtl = import.meta.env.DEV ? Math.min(ttlSeconds, 10) : ttlSeconds;
-
-  const memHit = memoryCache.get(key);
-  if (memHit && memHit.expiresAt > now) {
-    return JSON.parse(memHit.json) as T;
-  }
-
+  const ttlMs = Math.max(
+    1000,
+    (import.meta.env.DEV ? Math.min(ttlSeconds, 10) : ttlSeconds) * 1000
+  );
+  const swrMs = Math.max(0, resolved.swrSeconds * 1000);
   const edgeCache = getEdgeCache();
-  if (edgeCache) {
-    try {
-      const cachedRes = await edgeCache.match(key);
-      if (cachedRes) {
-        const json = await cachedRes.text();
-        memoryCache.set(key, { expiresAt: now + effectiveTtl * 1000, json });
-        persistentMemoryCache.set(key, json);
-        return JSON.parse(json) as T;
-      }
-    } catch {
-      // Ignore cache read error and fetch live
+  const baseCtx: FetchCtx<T> = {
+    key,
+    tag,
+    ttlMs,
+    swrMs,
+    edgeCache,
+    waitUntil: resolved.waitUntil,
+    fetcher,
+  };
+
+  // 1. In-memory SWR check
+  const memHit = memoryCache.get(key);
+  if (memHit) {
+    if (now < memHit.freshUntil) return JSON.parse(memHit.dataJson) as T;
+    if (now < memHit.staleUntil) {
+      triggerBackgroundRefresh({ ...baseCtx, staleFallbackJson: memHit.dataJson });
+      return JSON.parse(memHit.dataJson) as T;
     }
   }
 
-  let freshData: T;
-  try {
-    freshData = await fetcher();
-  } catch (err) {
-    // Resilience: Fall back to stale memory cache or edge cache on transient network/API failures
-    if (memHit) {
-      console.warn(
-        `[Cache Resilience] Fetch failed for tag "${tag}". Serving stale memory-cached data. Reason:`,
-        err instanceof Error ? err.message : err
-      );
-      return JSON.parse(memHit.json) as T;
-    }
+  // 2. In-flight request deduplication
+  const pending = inFlight.get(key);
+  if (pending) return (await pending) as T;
 
-    const persistent = persistentMemoryCache.get(key);
-    if (persistent) {
-      console.warn(
-        `[Cache Resilience] Fetch failed for tag "${tag}". Serving persistent memory-cached fallback. Reason:`,
-        err instanceof Error ? err.message : err
-      );
-      return JSON.parse(persistent) as T;
-    }
+  // 3. Cloudflare caches.default SWR envelope read
+  let staleEdgeFallbackJson: string | undefined;
+  if (edgeCache) {
+    const env = await readEdgeEnvelope<T>(edgeCache, key, ttlMs, swrMs);
+    if (env) {
+      const dataJson = JSON.stringify(env.data);
+      persistentMemoryCache.set(key, dataJson);
+      staleEdgeFallbackJson = dataJson;
 
-    if (edgeCache) {
-      try {
-        const cachedRes = await edgeCache.match(key);
-        if (cachedRes) {
-          const json = await cachedRes.text();
-          console.warn(
-            `[Cache Resilience] Fetch failed for tag "${tag}". Serving stale edge-cached data. Reason:`,
-            err instanceof Error ? err.message : err
-          );
-          memoryCache.set(key, { expiresAt: now + 30 * 1000, json });
-          persistentMemoryCache.set(key, json);
-          return JSON.parse(json) as T;
+      if (now < env.freshUntil || now < env.staleUntil) {
+        memoryCache.set(key, {
+          dataJson,
+          fetchedAt: env.fetchedAt,
+          freshUntil: env.freshUntil,
+          staleUntil: env.staleUntil,
+        });
+        if (now >= env.freshUntil) {
+          triggerBackgroundRefresh({ ...baseCtx, staleFallbackJson: dataJson });
         }
-      } catch {
-        // Ignore edge cache read error
+        return env.data;
       }
     }
 
-    throw err;
+    const racedPending = inFlight.get(key);
+    if (racedPending) return (await racedPending) as T;
   }
 
-  const serialized = JSON.stringify(freshData);
-
-  memoryCache.set(key, {
-    expiresAt: now + effectiveTtl * 1000,
-    json: serialized,
+  return startDedupedFetch({
+    ...baseCtx,
+    staleFallbackJson: memHit?.dataJson ?? staleEdgeFallbackJson,
   });
-  persistentMemoryCache.set(key, serialized);
-
-  if (edgeCache) {
-    try {
-      await edgeCache.put(
-        key,
-        new Response(serialized, {
-          headers: {
-            "Content-Type": "application/json",
-            "Cache-Control": `public, max-age=${effectiveTtl}, stale-while-revalidate=86400, stale-if-error=604800`,
-          },
-        })
-      );
-    } catch {
-      // Ignore cache write error
-    }
-  }
-
-  return freshData;
 }
 
-export async function invalidateCacheTag(tag: CacheTag, explicitOrigin?: string): Promise<void> {
-  const key = buildCacheUrl(tag, explicitOrigin);
+export async function invalidateCacheTag(
+  tag: CacheTag,
+  originOrLocals?: string | App.Locals
+): Promise<void> {
+  cacheGeneration += 1;
+  const key = buildCacheUrl(tag, originOrLocals);
   memoryCache.delete(key);
   persistentMemoryCache.delete(key);
+  inFlight.delete(key);
 
   const edgeCache = getEdgeCache();
   if (edgeCache) {
-    try {
-      await edgeCache.delete(key);
-    } catch {
-      // Ignore delete error
-    }
+    await edgeCache.delete(key).catch(() => undefined);
   }
+}
+
+export function clearMemoryCache(): void {
+  cacheGeneration += 1;
+  memoryCache.clear();
+  persistentMemoryCache.clear();
+  inFlight.clear();
 }

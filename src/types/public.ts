@@ -126,7 +126,23 @@ export interface PortalConfig {
   // Empty State Copy for Concerts Page
   No_Concerts_Title?: string;
   No_Concerts_Blurb?: string;
+  // Dynamic Season & Program Labels
+  Current_Season?: string;
+  Current_Program_Title?: string;
+  Footer_Auditions_Blurb?: string;
   [key: string]: string | undefined;
+}
+
+export interface AuditionSubmissionRecord {
+  id: string;
+  timestamp: string;
+  name: string;
+  email: string;
+  phone: string;
+  voicePart: string;
+  preparedSelection: string;
+  experience: string;
+  status: "New" | "Scheduled" | "Auditioned" | "Archived";
 }
 
 export interface BoardMember {

@@ -2,6 +2,8 @@
 import PortalLayout from '../../layouts/PortalLayout.astro';
 import AdminGuideContent from '../../../docs/admin-guide.md';
 import { getHandbookHtml, getStrategicPlanHtml } from '../../lib/providers/google/drive-docs';
+import { getPortalConfig } from '../../lib/providers/google/sheets-config';
+import { resolveCurrentSeason } from '../../lib/domain/utils';
 import { hasRole, requireSinger } from '../../lib/auth';
 
 const singer = requireSinger(Astro.locals);
@@ -19,12 +21,16 @@ if (docParam === 'strategic-plan') {
   activeDoc = 'admin-guide';
 }
 
-const { html, isDemo } =
+const [config, docResult] = await Promise.all([
+  getPortalConfig(Astro.locals),
   activeDoc === 'strategic-plan'
-    ? await getStrategicPlanHtml(Astro.locals)
+    ? getStrategicPlanHtml(Astro.locals)
     : activeDoc === 'admin-guide'
-      ? { html: '', isDemo: false }
-      : await getHandbookHtml(Astro.locals);
+      ? Promise.resolve({ html: '', isDemo: false })
+      : getHandbookHtml(Astro.locals),
+]);
+const { html, isDemo } = docResult;
+const currentSeason = resolveCurrentSeason(config);
 
 const pageTitle =
   activeDoc === 'admin-guide'
@@ -80,7 +86,7 @@ const subtitle =
           : 'text-stone-500 hover:text-navy-950',
       ]}
     >
-      <span>2026–2027 Singer Handbook</span>
+      <span>{currentSeason} Singer Handbook</span>
       {activeDoc === 'handbook' && (
         <span class="absolute inset-x-0 bottom-0 h-[1.5px] bg-copper-600"></span>
       )}

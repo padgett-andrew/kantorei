@@ -24,12 +24,8 @@ function buildLogoutRedirectResponse(): Response {
   });
 }
 
+// POST-only to prevent cross-site GET logout CSRF (img/link prefetch traps)
 export const POST: APIRoute = async ({ cookies, locals }) => {
-  handleSignOut(cookies, locals);
-  return buildLogoutRedirectResponse();
-};
-
-export const GET: APIRoute = async ({ cookies, locals }) => {
   handleSignOut(cookies, locals);
   return buildLogoutRedirectResponse();
 };

@@ -322,45 +322,48 @@ export async function fetchTicketTailorEvents(locals?: App.Locals): Promise<Conc
     return [];
   }
 
-  return cachedFetchJson("tickettailor_events", 180, async () => {
-    try {
-      const res = await fetch("https://api.tickettailor.com/v1/events?limit=50", {
-        headers: {
-          Authorization: `Basic ${btoa(`${apiKey}:`)}`,
-          Accept: "application/json",
-        },
-      });
+  try {
+    return await cachedFetchJson(
+      "tickettailor_events",
+      180,
+      async () => {
+        const res = await fetch("https://api.tickettailor.com/v1/events?limit=50", {
+          headers: {
+            Authorization: `Basic ${btoa(`${apiKey}:`)}`,
+            Accept: "application/json",
+          },
+          signal: AbortSignal.timeout(8_000),
+        });
 
-      if (!res.ok) {
-        console.warn(
-          `[TicketTailor] Failed to fetch events (HTTP ${res.status}): ${await res.text()}`
+        if (!res.ok) {
+          throw new Error(`Ticket Tailor HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+        }
+
+        const json = (await res.json()) as { data?: TicketTailorRawEvent[] };
+        const visibleEvents = (json.data || []).filter(
+          (ev) => ev.hidden !== "true" && ev.hidden !== true && !ev.hidden_event
         );
-        return [];
-      }
 
-      const json = (await res.json()) as { data?: TicketTailorRawEvent[] };
-      const visibleEvents = (json.data || []).filter(
-        (ev) => ev.hidden !== "true" && ev.hidden !== true && !ev.hidden_event
-      );
+        const today = getTodayIso("America/Chicago");
+        const grouped = groupRawEventsByProgram(visibleEvents);
+        const concerts: ConcertEvent[] = [];
 
-      const today = getTodayIso("America/Chicago");
-      const grouped = groupRawEventsByProgram(visibleEvents);
-      const concerts: ConcertEvent[] = [];
+        for (const [baseTitle, items] of grouped.entries()) {
+          const first = items[0];
+          if (!first) continue;
+          concerts.push(
+            items.length > 1
+              ? buildMultiNightConcert(baseTitle, items, today)
+              : buildSingleEventConcert(first.ev, today)
+          );
+        }
 
-      for (const [baseTitle, items] of grouped.entries()) {
-        const first = items[0];
-        if (!first) continue;
-        concerts.push(
-          items.length > 1
-            ? buildMultiNightConcert(baseTitle, items, today)
-            : buildSingleEventConcert(first.ev, today)
-        );
-      }
-
-      return concerts;
-    } catch (err) {
-      console.warn("[TicketTailor] Error in fetchTicketTailorEvents:", err);
-      return [];
-    }
-  });
+        return concerts;
+      },
+      locals
+    );
+  } catch (err) {
+    console.warn("[TicketTailor] Error in fetchTicketTailorEvents:", err);
+    return [];
+  }
 }
