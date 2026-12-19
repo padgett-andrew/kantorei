@@ -8,5 +8,6 @@
     "src/**/*.{ts,tsx,astro,css}",
     "tests/**/*.ts",
     "scripts/**/*.mjs"
-  ]
+  ],
+  "ignoreBinaries": ["doppler"]
 }

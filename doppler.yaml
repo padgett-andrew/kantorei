@@ -1,0 +1,3 @@
+setup:
+  project: kantorei
+  config: dev
