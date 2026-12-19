@@ -48,6 +48,8 @@ jobs:
       smoke-expected-json-field: status
       smoke-expected-json-values: healthy,ok
       smoke-follow-redirects: true
+      doppler-exclude-keys: DEV_PREVIEW_BYPASS
       timeout-minutes: 15
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
