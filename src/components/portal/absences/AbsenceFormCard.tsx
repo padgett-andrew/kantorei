@@ -52,22 +52,28 @@ export default function AbsenceFormCard({
         Submitting notifies {recipientsInfo.summaryText} automatically.
       </p>
 
-      {feedback && (
-        <div
-          className={`mt-5 flex items-start gap-2.5 rounded-sm border-l-2 p-3.5 text-sm ${
-            feedback.type === "success"
-              ? "border-copper-600 bg-[#FAF7F2] text-navy-950"
-              : "border-[#84372d] bg-[#f7ebe8] text-[#84372d]"
-          }`}
-        >
-          {feedback.type === "success" ? (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-copper-600" />
-          ) : (
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#84372d]" />
-          )}
-          <span>{feedback.text}</span>
-        </div>
-      )}
+      <div aria-live="polite">
+        {feedback && (
+          <div
+            role={feedback.type === "error" ? "alert" : "status"}
+            className={`mt-5 flex items-start gap-2.5 rounded-sm border-l-2 p-3.5 text-sm ${
+              feedback.type === "success"
+                ? "border-copper-600 bg-[#FAF7F2] text-navy-950"
+                : "border-[#84372d] bg-[#f7ebe8] text-[#84372d]"
+            }`}
+          >
+            {feedback.type === "success" ? (
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-copper-600"
+                aria-hidden="true"
+              />
+            ) : (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#84372d]" aria-hidden="true" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+        )}
+      </div>
 
       <form onSubmit={onSubmit} className="mt-6 space-y-5">
         {/* 2-mode toggle: Full Absence vs Running Late */}

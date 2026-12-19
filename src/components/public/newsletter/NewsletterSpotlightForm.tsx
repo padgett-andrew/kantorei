@@ -103,7 +103,7 @@ export default function NewsletterSpotlightForm({
             <button
               type="submit"
               disabled={status === "submitting"}
-              className="min-h-[44px] cursor-pointer rounded-sm bg-copper-500 py-3 px-6 text-xs sm:text-sm font-semibold uppercase tracking-[0.14em] text-white shadow-xs transition hover:bg-copper-600 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-[44px] cursor-pointer rounded-sm bg-copper-600 py-3 px-6 text-xs sm:text-sm font-semibold uppercase tracking-[0.14em] text-white shadow-xs transition hover:bg-copper-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {status === "submitting" ? (
                 <span className="inline-flex items-center gap-2">
@@ -122,12 +122,17 @@ export default function NewsletterSpotlightForm({
             </a>
           </div>
 
-          {status === "error" && (
-            <p className="flex items-center gap-1.5 text-xs sm:text-sm text-rose-600">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{errorMessage}</span>
-            </p>
-          )}
+          <div aria-live="polite">
+            {status === "error" && (
+              <p
+                role="alert"
+                className="flex items-center gap-1.5 text-xs sm:text-sm text-rose-600"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{errorMessage}</span>
+              </p>
+            )}
+          </div>
 
           <p className="text-xs sm:text-sm text-stone-600">
             We respect your privacy. Unsubscribe anytime.

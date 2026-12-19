@@ -118,7 +118,7 @@ export default function AudioPlayer({ activeAudio, onClose }: Props) {
                 onClick={() => setPlaybackRate(rate)}
                 className={`min-h-[44px] sm:min-h-[28px] cursor-pointer rounded-xs px-2.5 sm:px-2 py-1 sm:py-0.5 text-[11px] font-semibold tabular-nums transition ${
                   playbackRate === rate
-                    ? "bg-copper-500 text-white"
+                    ? "bg-copper-600 text-white"
                     : "text-stone-300 hover:text-white"
                 }`}
               >

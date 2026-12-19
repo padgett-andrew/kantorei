@@ -105,7 +105,7 @@ export default function NewsletterBannerForm({
               <button
                 type="submit"
                 disabled={status === "submitting"}
-                className="min-h-[44px] w-full cursor-pointer rounded-xl bg-gold-500 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition hover:bg-copper-600 disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-[44px] w-full cursor-pointer rounded-xl bg-copper-600 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition hover:bg-copper-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {status === "submitting" ? (
                   <span className="inline-flex items-center gap-2">
@@ -117,12 +117,14 @@ export default function NewsletterBannerForm({
                 )}
               </button>
 
-              {status === "error" && (
-                <p className="flex items-center gap-1.5 text-xs text-rose-300">
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                  <span>{errorMessage}</span>
-                </p>
-              )}
+              <div aria-live="polite">
+                {status === "error" && (
+                  <p role="alert" className="flex items-center gap-1.5 text-xs text-rose-300">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{errorMessage}</span>
+                  </p>
+                )}
+              </div>
 
               <p className="text-center text-[11px] text-zinc-400">
                 Zero spam. You can unsubscribe at any time with one click.

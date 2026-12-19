@@ -280,24 +280,27 @@ export default function RosterDirectory({
   return (
     <div className="space-y-6">
       {/* Notifications Banner */}
-      {banner && (
-        <div
-          className={`flex items-center justify-between rounded-sm border px-4 py-3 text-xs ${
-            banner.type === "ok"
-              ? "border-stone-300 bg-[#FAF7F2] text-navy-950"
-              : "border-[#e4c4bc] bg-[#f7ebe8] text-[#84372d]"
-          }`}
-        >
-          <span>{banner.text}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            className="inline-flex min-h-[44px] sm:min-h-[34px] shrink-0 cursor-pointer items-center px-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500 hover:text-navy-950"
+      <div aria-live="polite">
+        {banner && (
+          <div
+            role={banner.type === "err" ? "alert" : "status"}
+            className={`flex items-center justify-between rounded-sm border px-4 py-3 text-xs ${
+              banner.type === "ok"
+                ? "border-stone-300 bg-[#FAF7F2] text-navy-950"
+                : "border-[#e4c4bc] bg-[#f7ebe8] text-[#84372d]"
+            }`}
           >
-            Dismiss
-          </button>
-        </div>
-      )}
+            <span>{banner.text}</span>
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              className="inline-flex min-h-[44px] sm:min-h-[34px] shrink-0 cursor-pointer items-center px-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500 hover:text-navy-950"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Sheet Warnings Diagnostics (Admin Only) */}
       {isAdmin && sheetWarnings.length > 0 && <SheetWarningsBanner warnings={sheetWarnings} />}

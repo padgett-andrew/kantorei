@@ -190,32 +190,35 @@ export default function SeatingChartManager({
   return (
     <div className="space-y-6">
       {/* Top Banner Alert */}
-      {banner && (
-        <div
-          className={`flex items-center justify-between gap-3 rounded-sm border px-4 py-3 text-xs ${
-            banner.type === "ok"
-              ? "border-stone-300 bg-[#FAF7F2] text-navy-950"
-              : "border-[#e4c4bc] bg-[#f7ebe8] text-[#84372d]"
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {banner.type === "ok" ? (
-              <Check className="h-4 w-4 shrink-0 text-copper-600" />
-            ) : (
-              <AlertCircle className="h-4 w-4 shrink-0 text-[#84372d]" />
-            )}
-            <span>{banner.text}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            aria-label="Dismiss notification"
-            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-sm text-stone-400 transition hover:text-navy-950"
+      <div aria-live="polite">
+        {banner && (
+          <div
+            role={banner.type === "err" ? "alert" : "status"}
+            className={`flex items-center justify-between gap-3 rounded-sm border px-4 py-3 text-xs ${
+              banner.type === "ok"
+                ? "border-stone-300 bg-[#FAF7F2] text-navy-950"
+                : "border-[#e4c4bc] bg-[#f7ebe8] text-[#84372d]"
+            }`}
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+            <div className="flex items-center gap-2">
+              {banner.type === "ok" ? (
+                <Check className="h-4 w-4 shrink-0 text-copper-600" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0 text-[#84372d]" aria-hidden="true" />
+              )}
+              <span>{banner.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              aria-label="Dismiss notification"
+              className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-sm text-stone-500 transition hover:text-navy-950"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Personal Seat Callout for logged-in singers */}
       {mySeatLocation && mode !== "edit" && (

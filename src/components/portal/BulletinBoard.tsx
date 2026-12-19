@@ -236,19 +236,24 @@ export default function BulletinBoard({
         </div>
       </div>
 
-      {feedbackBanner && (
-        <div className="flex items-center justify-between gap-2 border-l-2 border-copper-500 bg-[#f5efe8] px-4 py-2 text-xs text-stone-800">
-          <span>{feedbackBanner}</span>
-          <button
-            type="button"
-            onClick={() => setFeedbackBanner(null)}
-            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] shrink-0 cursor-pointer items-center justify-center text-stone-500 hover:text-navy-950"
-            aria-label="Dismiss notice"
+      <div aria-live="polite">
+        {feedbackBanner && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-2 border-l-2 border-copper-500 bg-[#f5efe8] px-4 py-2 text-xs text-stone-800"
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+            <span>{feedbackBanner}</span>
+            <button
+              type="button"
+              onClick={() => setFeedbackBanner(null)}
+              className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] shrink-0 cursor-pointer items-center justify-center text-stone-500 hover:text-navy-950"
+              aria-label="Dismiss notice"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Search & Filter Toolbar */}
       <div className="flex flex-col justify-between gap-4 border-b border-stone-200/90 pb-4 lg:flex-row lg:items-center">

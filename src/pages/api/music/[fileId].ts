@@ -186,7 +186,10 @@ export const GET: APIRoute = async ({ params, request, url, locals }) => {
   try {
     const meta = await getDriveFileMetadata(fileId, locals);
     const isGoogleDoc = meta.mimeType === "application/vnd.google-apps.document";
-    const etag = `W/"${fileId}-${meta.size ?? "live"}"`;
+    const etagVersion = meta.modifiedTime
+      ? `${meta.modifiedTime}-${meta.size ?? "doc"}`
+      : String(meta.size ?? "live");
+    const etag = `W/"${fileId}-${etagVersion}"`;
 
     // Fast-path HTTP 304 Not Modified for unchanged scores / audio on iPad & browsers
     if (ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch === "*")) {
