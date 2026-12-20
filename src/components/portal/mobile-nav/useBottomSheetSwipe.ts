@@ -1,5 +1,15 @@
+import {
+  cancelSwipe,
+  createIdleSwipeState,
+  endSwipe,
+  isInteractiveTouchTarget,
+  moveSwipe,
+  type SheetSwipeState,
+  startSwipe,
+} from "@apadgett/design/swipe";
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { acquireBodyScrollLock } from "../../../lib/body-scroll-lock";
 
 function prefersReducedMotion(): boolean {
   return (
@@ -16,14 +26,15 @@ export function useBottomSheetSwipe() {
   const [isClosing, setIsClosing] = useState(false);
 
   const sheetRef = useRef<HTMLDivElement>(null);
-  const dragStartYRef = useRef(0);
-  const dragStartTimeRef = useRef(0);
-  const isDraggingRef = useRef(false);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const pointerSwipeRef = useRef<SheetSwipeState>(createIdleSwipeState());
+  const pointerStartTimeRef = useRef(0);
   const dragSourceRef = useRef<"handle" | "header" | "content">("handle");
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const closeImmediately = useCallback(() => {
     if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    pointerSwipeRef.current = cancelSwipe();
     setShowMoreMenu(false);
     setIsClosing(false);
     setDragY(0);
@@ -38,6 +49,7 @@ export function useBottomSheetSwipe() {
     setIsClosing(true);
     if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
     closeTimeoutRef.current = setTimeout(() => {
+      pointerSwipeRef.current = cancelSwipe();
       setShowMoreMenu(false);
       setIsClosing(false);
       setDragY(0);
@@ -47,6 +59,7 @@ export function useBottomSheetSwipe() {
 
   const openMenu = useCallback(() => {
     if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    pointerSwipeRef.current = createIdleSwipeState();
     setIsClosing(false);
     setDragY(0);
     setIsDragging(false);
@@ -88,7 +101,7 @@ export function useBottomSheetSwipe() {
     return () => window.removeEventListener("resize", handleResize);
   }, [closeImmediately]);
 
-  // Escape key dismissal & background body scroll lock
+  // Escape key dismissal & ref-counted background body scroll lock
   useEffect(() => {
     if (!showMoreMenu) return;
 
@@ -98,64 +111,83 @@ export function useBottomSheetSwipe() {
       }
     }
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScrollLock = acquireBodyScrollLock();
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [showMoreMenu, closeWithAnimation]);
 
-  // Pointer event handlers for Grab Handle and Header
+  // Pointer event handlers for Grab Handle and Header powered by @apadgett/design/swipe
   const handlePointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
     source: "handle" | "header"
   ) => {
     if (e.button !== 0) return;
+    if (source === "header" && isInteractiveTouchTarget(e.target)) return;
+
+    const now = Date.now();
     dragSourceRef.current = source;
-    dragStartYRef.current = e.clientY;
-    dragStartTimeRef.current = Date.now();
-    isDraggingRef.current = true;
+    pointerStartTimeRef.current = now;
+    pointerSwipeRef.current = startSwipe(e.clientX, e.clientY, now, false);
     setIsDragging(true);
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // Ignored
+      // Ignored when pointer capture is unavailable
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingRef.current) return;
-    const deltaY = e.clientY - dragStartYRef.current;
-    if (deltaY > 0) {
-      setDragY(deltaY);
-    } else {
-      // Rubber band resistance when pulling up
-      setDragY(deltaY * 0.15);
+    if (!pointerSwipeRef.current.active) return;
+
+    const { state } = moveSwipe(pointerSwipeRef.current, e.clientX, e.clientY, Date.now(), {
+      expanded: false,
+      bodyScrollTop: 0,
+    });
+    pointerSwipeRef.current = state;
+
+    if (!state.active) {
+      setIsDragging(false);
+      setDragY(0);
+      return;
+    }
+
+    if (state.axis === "vertical") {
+      if (state.dragY > 0) {
+        setDragY(state.dragY);
+      } else if (state.upwardPull > 0) {
+        // Gentle rubber-band resistance when pulling upward on handle/header
+        setDragY(-state.upwardPull * 0.15);
+      } else {
+        setDragY(0);
+      }
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingRef.current) return;
-    isDraggingRef.current = false;
-    setIsDragging(false);
+    const state = pointerSwipeRef.current;
+    if (!state.active) return;
+
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
       // Ignored
     }
 
-    const deltaY = e.clientY - dragStartYRef.current;
-    const elapsed = Math.max(1, Date.now() - dragStartTimeRef.current);
-    const velocity = deltaY / elapsed;
-    const isHandle = dragSourceRef.current === "handle";
+    const now = Date.now();
+    const outcome = endSwipe(state, { expanded: false }, now);
+    pointerSwipeRef.current = createIdleSwipeState();
+    setIsDragging(false);
 
-    if (deltaY > 80 || velocity > 0.45) {
-      closeWithAnimation();
-    } else if (isHandle && Math.abs(deltaY) < 5 && elapsed < 250) {
-      // Tap on the handle closes it
+    const isQuickHandleTap =
+      dragSourceRef.current === "handle" &&
+      !state.didDrag &&
+      now - pointerStartTimeRef.current < 250;
+
+    if (outcome === "dismiss" || isQuickHandleTap) {
       closeWithAnimation();
     } else {
       setDragY(0);
@@ -163,90 +195,102 @@ export function useBottomSheetSwipe() {
   };
 
   const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingRef.current) return;
-    isDraggingRef.current = false;
-    setIsDragging(false);
+    if (!pointerSwipeRef.current.active) return;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
       // Ignored
     }
+    pointerSwipeRef.current = cancelSwipe();
+    setIsDragging(false);
     setDragY(0);
   };
 
-  // Content touch drag interception when scrolled to top
+  // Content touch drag interception when scrolled to top (powered by @apadgett/design/swipe)
   useEffect(() => {
     if (!showMoreMenu) return;
     const sheet = sheetRef.current;
     if (!sheet) return;
 
-    let touchStartY = 0;
-    let touchStartX = 0;
-    let isTrackingContent = false;
-    let startTime = 0;
+    let touchState: SheetSwipeState = createIdleSwipeState();
+
+    const resetTouchSwipe = () => {
+      touchState = cancelSwipe();
+      setIsDragging(false);
+      setDragY(0);
+    };
 
     function handleTouchStart(e: TouchEvent) {
+      if (pointerSwipeRef.current.active) return;
       const touch = e.touches[0];
-      if (e.touches.length !== 1 || !touch) return;
-      if (sheet && sheet.scrollTop <= 0) {
-        touchStartY = touch.clientY;
-        touchStartX = touch.clientX;
-        startTime = Date.now();
-        isTrackingContent = true;
-      }
+      if (e.touches.length !== 1 || !touch || !sheet) return;
+      if (sheet.scrollTop > 0) return;
+      if (isInteractiveTouchTarget(e.target)) return;
+
+      dragSourceRef.current = "content";
+      touchState = startSwipe(touch.clientX, touch.clientY, Date.now(), true);
     }
 
     function handleTouchMove(e: TouchEvent) {
+      if (!touchState.active || !sheet) return;
       const touch = e.touches[0];
-      if (!isTrackingContent || !sheet || !touch) return;
-      const currentY = touch.clientY;
-      const currentX = touch.clientX;
-      const deltaY = currentY - touchStartY;
-      const deltaX = currentX - touchStartX;
+      if (e.touches.length !== 1 || !touch) {
+        resetTouchSwipe();
+        return;
+      }
 
-      if (deltaY > 6 && Math.abs(deltaY) > Math.abs(deltaX) && sheet.scrollTop <= 0) {
-        if (e.cancelable) e.preventDefault();
-        dragSourceRef.current = "content";
-        isDraggingRef.current = true;
-        setIsDragging(true);
-        setDragY(deltaY);
+      const result = moveSwipe(touchState, touch.clientX, touch.clientY, Date.now(), {
+        expanded: false,
+        bodyScrollTop: sheet.scrollTop,
+      });
+      touchState = result.state;
+
+      if (!touchState.active) {
+        setIsDragging(false);
+        setDragY(0);
+        return;
+      }
+
+      if (touchState.axis === "vertical") {
+        if (result.preventDefault && e.cancelable) e.preventDefault();
+        setIsDragging(touchState.dragY > 0);
+        setDragY(Math.max(0, touchState.dragY));
       }
     }
 
-    function handleTouchEnd(e: TouchEvent) {
-      if (!isTrackingContent) return;
-      isTrackingContent = false;
-      if (isDraggingRef.current) {
-        isDraggingRef.current = false;
-        setIsDragging(false);
-        const touchEndY = e.changedTouches[0]?.clientY ?? touchStartY;
-        const totalDeltaY = touchEndY - touchStartY;
-        const elapsed = Math.max(1, Date.now() - startTime);
-        const velocity = totalDeltaY / elapsed;
+    function handleTouchEnd() {
+      if (!touchState.active) return;
+      const prev = touchState;
+      const outcome = endSwipe(prev, { expanded: false }, Date.now());
+      touchState = createIdleSwipeState();
+      setIsDragging(false);
 
-        if (totalDeltaY > 80 || velocity > 0.45) {
-          closeWithAnimation();
-        } else {
-          setDragY(0);
-        }
+      if (outcome === "dismiss") {
+        closeWithAnimation();
+      } else {
+        setDragY(0);
       }
+    }
+
+    function handleTouchCancel() {
+      if (!touchState.active) return;
+      resetTouchSwipe();
     }
 
     sheet.addEventListener("touchstart", handleTouchStart, { passive: true });
     sheet.addEventListener("touchmove", handleTouchMove, { passive: false });
     sheet.addEventListener("touchend", handleTouchEnd, { passive: true });
-    sheet.addEventListener("touchcancel", handleTouchEnd, { passive: true });
+    sheet.addEventListener("touchcancel", handleTouchCancel, { passive: true });
 
     return () => {
       sheet.removeEventListener("touchstart", handleTouchStart);
       sheet.removeEventListener("touchmove", handleTouchMove);
       sheet.removeEventListener("touchend", handleTouchEnd);
-      sheet.removeEventListener("touchcancel", handleTouchEnd);
+      sheet.removeEventListener("touchcancel", handleTouchCancel);
     };
   }, [showMoreMenu, closeWithAnimation]);
 
   const reducedMotion = prefersReducedMotion();
-  const backdropRef = useRef<HTMLDivElement>(null);
 
   const sheetTransform = isClosing
     ? "translateY(120%)"

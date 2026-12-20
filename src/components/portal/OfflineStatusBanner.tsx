@@ -5,6 +5,7 @@ import {
   flushOfflineQueue,
   getPendingMutations,
   getSyncErrors,
+  isOfflineQueueFlushing,
   type OfflineSyncError,
   type QueuedMutation,
 } from "../../lib/offline-queue";
@@ -109,27 +110,69 @@ export default function OfflineStatusBanner() {
     }
     setPendingItems(getPendingMutations());
     setSyncErrors(getSyncErrors());
+    setIsSyncing(isOfflineQueueFlushing());
 
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let active = true;
+
+    function showReconnectedToast() {
+      if (!active) return;
+      if (typeof navigator !== "undefined" && "onLine" in navigator && !navigator.onLine) return;
+      setJustReconnected(true);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(() => {
+        if (active) setJustReconnected(false);
+      }, 4000);
+    }
 
     function handleOnline() {
       setIsOffline(false);
-      setJustReconnected(true);
       setDismissed(false);
-      setIsSyncing(true);
+      setJustReconnected(false);
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+
+      const hasWork = getPendingMutations().length > 0 || isOfflineQueueFlushing();
+      if (hasWork) {
+        setIsSyncing(true);
+      }
+
       void flushOfflineQueue().finally(() => {
+        if (!active) return;
+        const remaining = getPendingMutations();
+        const errors = getSyncErrors();
         setIsSyncing(false);
-        setPendingItems(getPendingMutations());
-        setSyncErrors(getSyncErrors());
+        setPendingItems(remaining);
+        setSyncErrors(errors);
+        if (errors.length === 0 && remaining.length === 0) {
+          showReconnectedToast();
+        }
       });
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      reconnectTimer = setTimeout(() => setJustReconnected(false), 4000);
     }
 
     function handleOffline() {
       setIsOffline(true);
+      setIsSyncing(false);
       setJustReconnected(false);
       setDismissed(false);
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    }
+
+    function handleSyncStart() {
+      setIsSyncing(true);
+      setJustReconnected(false);
+      setDismissed(false);
+    }
+
+    function handleSyncEnd() {
+      setIsSyncing(false);
+      setPendingItems(getPendingMutations());
+      setSyncErrors(getSyncErrors());
     }
 
     function handleOutboxUpdate(e: Event) {
@@ -146,20 +189,28 @@ export default function OfflineStatusBanner() {
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    window.addEventListener("kantorei:outbox-sync-start", handleSyncStart);
+    window.addEventListener("kantorei:outbox-sync-end", handleSyncEnd);
     window.addEventListener("kantorei:outbox-updated", handleOutboxUpdate);
     window.addEventListener("kantorei:outbox-error", handleOutboxError);
 
     return () => {
+      active = false;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("kantorei:outbox-sync-start", handleSyncStart);
+      window.removeEventListener("kantorei:outbox-sync-end", handleSyncEnd);
       window.removeEventListener("kantorei:outbox-updated", handleOutboxUpdate);
       window.removeEventListener("kantorei:outbox-error", handleOutboxError);
     };
   }, []);
 
   const latestError = syncErrors[0] ?? null;
-  if (dismissed || (!isOffline && !justReconnected && pendingItems.length === 0 && !latestError)) {
+  if (
+    dismissed ||
+    (!isOffline && !isSyncing && !justReconnected && pendingItems.length === 0 && !latestError)
+  ) {
     return null;
   }
 
@@ -202,7 +253,7 @@ export default function OfflineStatusBanner() {
             {latestError?.requiresReauth && (
               <a
                 href={`/login?next=${currentNext}`}
-                className="mt-1.5 inline-flex min-h-[36px] items-center rounded-xs bg-rose-700 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-rose-800"
+                className="mt-1.5 inline-flex min-h-[44px] items-center rounded-xs bg-rose-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-rose-800"
               >
                 Sign In Again
               </a>

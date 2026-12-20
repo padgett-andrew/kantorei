@@ -1,4 +1,6 @@
-import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
+import { acquireBodyScrollLock } from "../../lib/body-scroll-lock";
+import { cn } from "../../lib/domain/utils";
 
 interface DialogProps {
   open: boolean;
@@ -14,7 +16,8 @@ interface DialogProps {
 
 /**
  * Accessible native `<dialog>` wrapper using `showModal()` for browser-managed top-layer
- * stacking, focus trapping, Escape cancellation, backdrop dismissal, and focus restoration.
+ * stacking, focus trapping, Escape cancellation (`onCancel` + native `onClose` resync),
+ * pointer-origin backdrop dismissal, and focus restoration.
  */
 export default function Dialog({
   open,
@@ -28,6 +31,10 @@ export default function Dialog({
 }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const lastFocusedRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const closingProgrammaticallyRef = useRef(false);
+
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -45,13 +52,36 @@ export default function Dialog({
       }
     }
 
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    let pointerDownOnBackdrop = false;
+
+    function handlePointerDown(e: PointerEvent) {
+      pointerDownOnBackdrop = e.target === dialog;
+    }
+
+    function handleClick(e: MouseEvent) {
+      const startedOnBackdrop = pointerDownOnBackdrop;
+      pointerDownOnBackdrop = false;
+      if (startedOnBackdrop && e.target === dialog) {
+        onCloseRef.current();
+      }
+    }
+
+    dialog.addEventListener("pointerdown", handlePointerDown);
+    dialog.addEventListener("click", handleClick);
+
+    const releaseScrollLock = acquireBodyScrollLock();
 
     return () => {
-      document.body.style.overflow = originalOverflow;
+      dialog.removeEventListener("pointerdown", handlePointerDown);
+      dialog.removeEventListener("click", handleClick);
+      releaseScrollLock();
       if (dialog.open && typeof dialog.close === "function") {
-        dialog.close();
+        closingProgrammaticallyRef.current = true;
+        try {
+          dialog.close();
+        } finally {
+          closingProgrammaticallyRef.current = false;
+        }
       }
       const prev = lastFocusedRef.current;
       if (prev?.isConnected && typeof prev.focus === "function") {
@@ -61,12 +91,6 @@ export default function Dialog({
   }, [open]);
 
   if (!open) return null;
-
-  function handleBackdropClick(e: MouseEvent<HTMLDialogElement>) {
-    if (e.target === dialogRef.current) {
-      onClose();
-    }
-  }
 
   const alignClass =
     align === "sheet"
@@ -85,17 +109,22 @@ export default function Dialog({
         e.preventDefault();
         onClose();
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.preventDefault();
+      onClose={() => {
+        if (!closingProgrammaticallyRef.current) {
           onClose();
         }
       }}
-      onClick={handleBackdropClick}
-      className={`${backdropClass} fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 open:flex ${alignClass}`}
+      className={cn(
+        backdropClass,
+        "fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none border-0 bg-transparent open:flex",
+        alignClass
+      )}
     >
       <div
-        className={`relative flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper-600 ${panelClassName}`}
+        className={cn(
+          "relative flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper-600",
+          panelClassName
+        )}
       >
         {children}
       </div>

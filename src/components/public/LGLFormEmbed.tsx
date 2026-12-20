@@ -65,7 +65,7 @@ export default function LGLFormEmbed({
       setSlowLoad(false);
       return;
     }
-    const timer = setTimeout(() => setSlowLoad(true), 6000);
+    const timer = setTimeout(() => setSlowLoad(true), 4000);
     return () => clearTimeout(timer);
   }, [iframeLoaded]);
 
@@ -79,6 +79,8 @@ export default function LGLFormEmbed({
 
       const reportedHeight = parseLGLHeightMessage(event.data);
       if (reportedHeight !== null && reportedHeight >= 600 && reportedHeight <= 3500) {
+        setIframeLoaded(true);
+        setSlowLoad(false);
         const targetHeight = reportedHeight + 24;
         setIframeHeight((prev) => {
           if (!prev || Math.abs(prev - targetHeight) > 8) {
@@ -99,6 +101,7 @@ export default function LGLFormEmbed({
   }, [iframeHeight]);
 
   const iframeSrc = buildEmbedUrl(rawBaseUrl, currentOrigin);
+  const showBlockingSkeleton = !iframeLoaded && !slowLoad;
 
   return (
     <div className="space-y-8">
@@ -127,9 +130,29 @@ export default function LGLFormEmbed({
           </a>
         </div>
 
+        {/* Non-blocking fallback banner if load event was missed or blocked by privacy shields */}
+        {slowLoad && !iframeLoaded && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-ivory-50 px-4 py-3 text-xs text-stone-700 sm:px-6"
+          >
+            <span>Having trouble viewing the embedded form?</span>
+            <a
+              href={rawBaseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-sm bg-copper-600 px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-copper-700"
+            >
+              <span>Open Donation Form in New Tab</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          </div>
+        )}
+
         {/* Form Viewport: allows native scroll fallback if postMessage resize is delayed/blocked */}
         <div className="relative w-full bg-white">
-          {!iframeLoaded && (
+          {showBlockingSkeleton && (
             <div
               role="status"
               aria-live="polite"
@@ -149,17 +172,6 @@ export default function LGLFormEmbed({
               <p className="text-xs font-medium text-stone-500">
                 Loading secure Little Green Light donation form…
               </p>
-              {slowLoad && (
-                <a
-                  href={rawBaseUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-sm bg-copper-600 px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-white transition hover:bg-copper-700"
-                >
-                  <span>Open Donation Form in New Tab</span>
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-              )}
             </div>
           )}
 
@@ -168,7 +180,10 @@ export default function LGLFormEmbed({
             src={iframeSrc}
             title={`Donate to ${choirName}`}
             loading="eager"
-            onLoad={() => setIframeLoaded(true)}
+            onLoad={() => {
+              setIframeLoaded(true);
+              setSlowLoad(false);
+            }}
             className={clsx(
               "block w-full border-0 bg-white transition-[height] duration-200 ease-out",
               !iframeHeight && "min-h-[1240px] h-[1340px] sm:h-[1280px] lg:h-[1240px]"

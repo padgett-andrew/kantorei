@@ -108,6 +108,7 @@ const {
                             title={spotlightConcert.title}
                             description={spotlightConcert.description}
                             dateStr={perf.dateDisplay}
+                            isoDate={perf.isoDate}
                             location={buildCleanLocationQuery(
                               perf.venueName,
                               perf.venueAddress,
@@ -157,6 +158,7 @@ const {
                         title={spotlightConcert.title}
                         description={spotlightConcert.description}
                         dateStr={spotlightConcert.datesDisplay}
+                        isoDate={spotlightConcert.performances?.[0]?.isoDate}
                         location={buildCleanLocationQuery(
                           spotlightConcert.venueName,
                           spotlightConcert.venueAddress,

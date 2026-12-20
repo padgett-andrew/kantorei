@@ -24,6 +24,12 @@ export interface OfflineSyncError {
   timestamp: number;
 }
 
+export interface FlushOfflineQueueResult {
+  sent: number;
+  remaining: number;
+  failed: OfflineSyncError[];
+}
+
 const STORAGE_KEY = "kantorei_offline_outbox_v1";
 const SYNC_ERRORS_KEY = "kantorei_offline_sync_errors_v1";
 
@@ -31,30 +37,21 @@ function isBrowser(): boolean {
   return typeof window !== "undefined" && typeof localStorage !== "undefined";
 }
 
-function notifySubscribers(items: QueuedMutation[]): void {
+function dispatchOutboxEvent(name: string, detail?: Record<string, unknown>): void {
   if (!isBrowser()) return;
   try {
-    window.dispatchEvent(
-      new CustomEvent("kantorei:outbox-updated", {
-        detail: { count: items.length, items },
-      })
-    );
+    window.dispatchEvent(new CustomEvent(name, detail ? { detail } : undefined));
   } catch {
     // Ignore environments where CustomEvent might be restricted
   }
 }
 
+function notifySubscribers(items: QueuedMutation[]): void {
+  dispatchOutboxEvent("kantorei:outbox-updated", { count: items.length, items });
+}
+
 function notifySyncErrors(errors: OfflineSyncError[]): void {
-  if (!isBrowser()) return;
-  try {
-    window.dispatchEvent(
-      new CustomEvent("kantorei:outbox-error", {
-        detail: { errors },
-      })
-    );
-  } catch {
-    // Ignore environments where CustomEvent might be restricted
-  }
+  dispatchOutboxEvent("kantorei:outbox-error", { errors });
 }
 
 export function getSyncErrors(): OfflineSyncError[] {
@@ -201,21 +198,23 @@ async function processQueuedItem(
   item: QueuedMutation,
   fetchFn: typeof fetch
 ): Promise<ItemOutcome> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-    const res = await fetchFn(item.url, {
-      method: item.method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(item.body),
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
+    let res: Response;
+    try {
+      res = await fetchFn(item.url, {
+        method: item.method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(item.body),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
 
     if (res.ok) {
-      try {
-        window.dispatchEvent(new CustomEvent("kantorei:outbox-synced", { detail: { item } }));
-      } catch {}
+      dispatchOutboxEvent("kantorei:outbox-synced", { item });
       return { kind: "sent" };
     }
 
@@ -237,7 +236,8 @@ async function processQueuedItem(
       };
     }
 
-    if (res.status >= 400 && res.status < 500 && res.status !== 408) {
+    // Retry transient 408 Request Timeout, 429 Too Many Requests, and 5xx server errors
+    if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
       const fallback =
         res.status === 409
           ? "This update conflicted with a newer change and could not be applied."
@@ -265,28 +265,24 @@ async function processQueuedItem(
   }
 }
 
-let isFlushing = false;
+let activeFlushPromise: Promise<FlushOfflineQueueResult> | null = null;
 
-export async function flushOfflineQueue(
-  fetchFn: typeof fetch = fetch
-): Promise<{ sent: number; remaining: number; failed: OfflineSyncError[] }> {
-  if (!isBrowser() || isFlushing) {
-    return { sent: 0, remaining: getPendingMutations().length, failed: [] };
-  }
+export function isOfflineQueueFlushing(): boolean {
+  return activeFlushPromise !== null;
+}
 
-  if (typeof navigator !== "undefined" && "onLine" in navigator && !navigator.onLine) {
-    return { sent: 0, remaining: getPendingMutations().length, failed: [] };
-  }
-
+async function runFlush(fetchFn: typeof fetch): Promise<FlushOfflineQueueResult> {
   const items = getPendingMutations();
   if (items.length === 0) {
     return { sent: 0, remaining: 0, failed: [] };
   }
 
-  isFlushing = true;
+  const processedIds = new Set(items.map((item) => item.id));
   let sentCount = 0;
-  const remainingItems: QueuedMutation[] = [];
+  const remainingFromBatch: QueuedMutation[] = [];
   const failed: OfflineSyncError[] = [];
+
+  dispatchOutboxEvent("kantorei:outbox-sync-start", { count: items.length });
 
   try {
     for (let i = 0; i < items.length; i += 1) {
@@ -298,7 +294,7 @@ export async function flushOfflineQueue(
         sentCount++;
       } else if (outcome.kind === "retry") {
         item.attempts += 1;
-        remainingItems.push(item);
+        remainingFromBatch.push(item);
       } else if (outcome.kind === "discard_with_error") {
         failed.push(outcome.error);
         recordSyncError(outcome.error);
@@ -309,19 +305,62 @@ export async function flushOfflineQueue(
         } else {
           item.attempts += 1;
         }
-        remainingItems.push(item);
-        appendUnprocessedItems(items, i + 1, remainingItems);
+        remainingFromBatch.push(item);
+        appendUnprocessedItems(items, i + 1, remainingFromBatch);
         break;
       }
     }
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(remainingItems));
-    notifySubscribers(remainingItems);
-  } finally {
-    isFlushing = false;
+    // Merge any mutations enqueued concurrently while awaiting network responses
+    const concurrentlyEnqueued = getPendingMutations().filter((m) => !processedIds.has(m.id));
+    const mergedRemaining = [...remainingFromBatch, ...concurrentlyEnqueued];
+
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(mergedRemaining));
+    } catch (err) {
+      console.error("[Offline Queue] Failed to persist queue after flush:", err);
+    }
+    notifySubscribers(mergedRemaining);
+
+    const result: FlushOfflineQueueResult = {
+      sent: sentCount,
+      remaining: mergedRemaining.length,
+      failed,
+    };
+    dispatchOutboxEvent("kantorei:outbox-sync-end", { ...result });
+    return result;
+  } catch (err) {
+    dispatchOutboxEvent("kantorei:outbox-sync-end", {
+      sent: sentCount,
+      remaining: getPendingMutations().length,
+      failed,
+    });
+    throw err;
+  }
+}
+
+export async function flushOfflineQueue(
+  fetchFn: typeof fetch = fetch
+): Promise<FlushOfflineQueueResult> {
+  if (!isBrowser()) {
+    return { sent: 0, remaining: 0, failed: [] };
   }
 
-  return { sent: sentCount, remaining: remainingItems.length, failed };
+  if (activeFlushPromise) {
+    return activeFlushPromise;
+  }
+
+  if (typeof navigator !== "undefined" && "onLine" in navigator && !navigator.onLine) {
+    return { sent: 0, remaining: getPendingMutations().length, failed: [] };
+  }
+
+  const flushPromise = runFlush(fetchFn).finally(() => {
+    if (activeFlushPromise === flushPromise) {
+      activeFlushPromise = null;
+    }
+  });
+  activeFlushPromise = flushPromise;
+  return flushPromise;
 }
 
 // Attach automatic listener when running in the browser
@@ -331,9 +370,11 @@ if (typeof window !== "undefined") {
   });
 
   // Attempt initial sync when page becomes visible
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      void flushOfflineQueue();
-    }
-  });
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        void flushOfflineQueue();
+      }
+    });
+  }
 }

@@ -20,9 +20,8 @@ function detectTouchPdfEnvironment(): boolean {
   const isIosOrIpadOs =
     /iPad|iPhone|iPod/i.test(ua) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isCoarseSmallViewport =
-    window.matchMedia?.("(pointer: coarse)").matches && window.innerWidth < 1024;
-  return isIosOrIpadOs || Boolean(isCoarseSmallViewport);
+  const isCoarsePointer = Boolean(window.matchMedia?.("(pointer: coarse)").matches);
+  return isIosOrIpadOs || isCoarsePointer;
 }
 
 export default function PdfPreviewModal({ previewPdf, onClose }: Props) {

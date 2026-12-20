@@ -1,5 +1,6 @@
 ---
 import PublicLayout from '../layouts/PublicLayout.astro';
+import InstagramGallery from '../components/public/InstagramGallery';
 import MediaGallery from '../components/public/MediaGallery';
 import { getPortalConfig } from '../lib/providers/google/sheets-config';
 import { getMedia } from '../lib/providers/google/sheets-public';
@@ -147,11 +148,11 @@ const remainingVideos = mediaItems.slice(FEATURED_LIMIT);
       youtubeChannelUrl={youtubeChannel}
     />
 
-    <!-- Instagram Section (Directly Embedded with Captions) -->
+    <!-- Instagram Section (Accessible Click-to-Load Showcase) -->
     <div id="instagram" class="scroll-mt-8 mt-20">
       <div class="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <span class="text-xs font-semibold uppercase tracking-[0.18em] text-pink-600">
+          <span class="text-xs font-semibold uppercase tracking-[0.18em] text-pink-700">
             Instagram Feed
           </span>
           <h2 class="mt-0.5 font-editorial text-3xl font-bold text-navy-950 sm:text-4xl">
@@ -162,34 +163,19 @@ const remainingVideos = mediaItems.slice(FEATURED_LIMIT);
           href={instagramShowcase.profileUrl}
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex items-center gap-1.5 rounded-full border border-pink-300 bg-pink-50/70 px-4 py-2 text-xs font-bold uppercase tracking-wider text-pink-700 transition hover:bg-pink-100"
+          class="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-pink-300 bg-pink-50/70 px-4 py-2 text-xs font-bold uppercase tracking-wider text-pink-700 transition hover:bg-pink-100"
         >
           Follow on Instagram →
         </a>
       </div>
 
-      <!-- Vertical Flowing Grid of Captioned Instagram Posts -->
-      <div class="grid gap-8 md:grid-cols-2 lg:grid-cols-3 items-start">
-        {instagramShowcase.posts.map((post) => (
-          <div class="w-full flex justify-center">
-            <blockquote
-              class="instagram-media kantorei-ig-embed w-full overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xs"
-              data-instgrm-captioned
-              data-instgrm-permalink={`https://www.instagram.com/p/${post.shortcode}/?utm_source=ig_embed&amp;utm_campaign=loading`}
-              data-instgrm-version="14"
-            >
-              <iframe
-                src={`https://www.instagram.com/p/${post.shortcode}/embed/captioned/`}
-                title={`Instagram post from ${instagramShowcase.handle}`}
-                loading="lazy"
-                allowtransparency="true"
-                allow="encrypted-media"
-                class="kantorei-ig-frame w-full border-0 overflow-hidden rounded-2xl"
-              />
-            </blockquote>
-          </div>
-        ))}
-      </div>
+      <InstagramGallery
+        client:visible
+        choirName={choirName}
+        handle={instagramShowcase.handle}
+        profileUrl={instagramShowcase.profileUrl}
+        posts={instagramShowcase.posts}
+      />
     </div>
 
     <!-- Social Community Strip -->
@@ -236,7 +222,4 @@ const remainingVideos = mediaItems.slice(FEATURED_LIMIT);
       </div>
     </div>
   </section>
-
-  <!-- Optional Instagram client script for native responsive embedding -->
-  <script is:inline async src="//www.instagram.com/embed.js"></script>
 </PublicLayout>

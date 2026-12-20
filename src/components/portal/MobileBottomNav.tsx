@@ -140,10 +140,7 @@ export default function MobileBottomNav({
 
             {/* Identity Header (Also Draggable) */}
             <div
-              onPointerDown={(e) => {
-                if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
-                handlePointerDown(e, "header");
-              }}
+              onPointerDown={(e) => handlePointerDown(e, "header")}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerCancel}

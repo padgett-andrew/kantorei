@@ -15,7 +15,7 @@
   "hygiene": {
     "nodeVersionFile": ".node-version",
     "wranglerFiles": ["wrangler.jsonc"],
-    "minCompatibilityDate": "2026-01-01",
+    "minCompatibilityDate": "2026-11-01",
     "requirePreviewUrls": true
   },
   "docs": {

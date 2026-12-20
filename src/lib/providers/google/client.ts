@@ -78,6 +78,7 @@ export async function fetchWithRetry(
         `[Google API Retry] Transient HTTP ${res.status} on ${url.toString().split("?")[0]}. Retrying in ${Math.round(delayMs)}ms (attempt ${attempt + 1}/${maxRetries})...`
       );
 
+      await res.body?.cancel().catch(() => undefined);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
       attempt++;
     } catch (err) {
@@ -249,7 +250,7 @@ export function isMissingSheetTabError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   if (err instanceof ConflictError || err instanceof NotFoundError) return false;
   const msg = err.message;
-  return /\(400\)/.test(msg) && /unable to parse range|invalid range|not found/i.test(msg);
+  return /\(400\)/.test(msg) && /unable to parse range/i.test(msg);
 }
 
 function columnIndexToLetter(count: number): string {
@@ -265,12 +266,13 @@ function columnIndexToLetter(count: number): string {
 
 /**
  * Idempotently creates a missing Google Sheet tab via batchUpdate and writes its header row using RAW mode.
+ * Returns `{ created: false }` without overwriting Row 1 if another request created the tab concurrently.
  */
 export async function ensureSheetTab(
   tabName: string,
   headers: string[],
   locals?: App.Locals
-): Promise<void> {
+): Promise<{ created: boolean }> {
   const sheetId = extractGoogleId(getEnv("GOOGLE_SHEET_ID", locals));
   const token = await getGoogleAccessToken(locals);
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`;
@@ -295,16 +297,21 @@ export async function ensureSheetTab(
     }),
   });
 
+  let alreadyExisted = false;
   if (!res.ok) {
     const errText = await res.text();
     // Ignore benign race if another request just created the tab
-    if (!(res.status === 400 && /already exists/i.test(errText))) {
+    if (res.status === 400 && /already exists/i.test(errText)) {
+      alreadyExisted = true;
+    } else {
       throw new Error(`Google Sheets addSheet failed for ${tabName} (${res.status}): ${errText}`);
     }
   }
 
-  if (headers.length > 0) {
+  if (!alreadyExisted && headers.length > 0) {
     const endCol = columnIndexToLetter(headers.length);
     await writeSheetValues(`${tabName}!A1:${endCol}1`, [headers], locals);
   }
+
+  return { created: !alreadyExisted };
 }

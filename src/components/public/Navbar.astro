@@ -3,6 +3,7 @@ interface Props {
   choirName?: string;
   currentPath?: string;
   isSignedIn?: boolean;
+  solid?: boolean;
   facebookUrl?: string;
   instagramUrl?: string;
   youtubeUrl?: string;
@@ -12,6 +13,7 @@ const {
   choirName = 'Kantorei',
   currentPath = '/',
   isSignedIn = false,
+  solid = false,
   facebookUrl = 'https://www.facebook.com/kantoreimn',
   instagramUrl = 'https://www.instagram.com/kantorei_mn',
   youtubeUrl = 'https://www.youtube.com/@kantoreiMN',
@@ -29,7 +31,13 @@ const navLinks = [
 
 <header
   id="site-header"
-  class="fixed top-0 inset-x-0 z-50 transition-all duration-300 border-b border-transparent bg-transparent text-white"
+  data-solid={solid ? 'true' : undefined}
+  class:list={[
+    'fixed top-0 inset-x-0 z-50 transition-all duration-300 border-b text-white',
+    solid
+      ? 'border-white/10 bg-[#0B131E] shadow-md'
+      : 'border-transparent bg-transparent',
+  ]}
 >
   <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
     <a href="/" class="group flex items-center gap-3" aria-label={`${choirName} Home`}>
@@ -215,7 +223,7 @@ const navLinks = [
 <script>
   function handleNavbarScroll() {
     const header = document.getElementById('site-header');
-    if (!header) return;
+    if (!header || header.dataset.solid === 'true') return;
 
     if (window.scrollY > 20) {
       header.classList.add('bg-[#0B131E]/95', 'backdrop-blur-md', 'border-white/10', 'shadow-md');

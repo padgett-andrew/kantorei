@@ -45,7 +45,12 @@ const customForbidden = base.forbidden.map((rule) => {
       ...rule,
       from: {
         ...rule.from,
-        pathNot: [...DEFAULT_ORPHAN_EXCLUSIONS, '^src/components/'],
+        pathNot: [
+          ...DEFAULT_ORPHAN_EXCLUSIONS,
+          '^src/components/',
+          // Imported from .astro layout <script> tags (not parsed by depcruise; verified by knip)
+          '^src/lib/client-telemetry\\.ts$',
+        ],
       },
     };
   }

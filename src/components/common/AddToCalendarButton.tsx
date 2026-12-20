@@ -1,6 +1,7 @@
 import { Calendar, CalendarPlus, Check, Download, ExternalLink } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { parseSingleNaturalDate } from "../../lib/domain/dates-parser";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { buildConcertCalendarArtifacts } from "../../lib/domain/concert-calendar";
 
 interface Props {
   title: string;
@@ -9,6 +10,7 @@ interface Props {
   venueName?: string;
   venueAddress?: string;
   dateStr: string;
+  isoDate?: string;
   durationHours?: number;
   label?: string;
   variant?: "pill" | "badge" | "inline" | "dark";
@@ -17,25 +19,10 @@ interface Props {
   className?: string;
 }
 
-function formatUtcCompact(d: Date): string {
-  return d
-    .toISOString()
-    .replace(/[-:]/g, "")
-    .replace(/\.\d{3}/, "");
-}
-
-function formatLocalIso(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
-}
-
-function escapeIcsText(str: string): string {
-  return (str || "")
-    .replace(/\\/g, "\\\\")
-    .replace(/;/g, "\\;")
-    .replace(/,/g, "\\,")
-    .replace(/\r?\n/g, "\\n");
-}
+const MENU_WIDTH_PX = 256;
+const ESTIMATED_MENU_HEIGHT_PX = 264;
+const VIEWPORT_MARGIN_PX = 12;
+const FIXED_NAVBAR_CLEARANCE_PX = 84;
 
 export default function AddToCalendarButton({
   title,
@@ -44,6 +31,7 @@ export default function AddToCalendarButton({
   venueName,
   venueAddress,
   dateStr,
+  isoDate,
   durationHours = 2,
   label = "Add to Calendar",
   variant = "pill",
@@ -53,78 +41,78 @@ export default function AddToCalendarButton({
 }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [placement, setPlacement] = useState<"bottom" | "top">("bottom");
-  const [menuOffset, setMenuOffset] = useState<{ left?: string; right?: string }>({});
+  const [menuCoords, setMenuCoords] = useState<{ top: number; left: number } | null>(null);
   const [downloaded, setDownloaded] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
+  const computePopoverLayout = useCallback(() => {
+    const triggerEl = menuRef.current;
+    if (!triggerEl || typeof window === "undefined") return;
+
+    const rect = triggerEl.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const measuredWidth = Math.min(
+      popoverRef.current?.offsetWidth || MENU_WIDTH_PX,
+      viewportWidth - VIEWPORT_MARGIN_PX * 2
+    );
+    const measuredHeight = popoverRef.current?.offsetHeight || ESTIMATED_MENU_HEIGHT_PX;
+
+    const spaceBelow = viewportHeight - rect.bottom - VIEWPORT_MARGIN_PX;
+    const spaceAbove = rect.top - FIXED_NAVBAR_CLEARANCE_PX;
+
+    const openTop = spaceBelow < measuredHeight && spaceAbove >= measuredHeight;
+    const nextPlacement: "bottom" | "top" = openTop ? "top" : "bottom";
+
+    const rawTop = openTop ? rect.top - measuredHeight - 6 : rect.bottom + 6;
+    const maxTop = Math.max(
+      FIXED_NAVBAR_CLEARANCE_PX,
+      viewportHeight - measuredHeight - VIEWPORT_MARGIN_PX
+    );
+    const clampedTop = Math.max(FIXED_NAVBAR_CLEARANCE_PX, Math.min(rawTop, maxTop));
+
+    let rawLeft = align === "right" ? rect.right - measuredWidth : rect.left;
+    if (viewportWidth < 340) {
+      rawLeft = Math.floor((viewportWidth - measuredWidth) / 2);
+    }
+    const maxLeft = Math.max(
+      VIEWPORT_MARGIN_PX,
+      viewportWidth - measuredWidth - VIEWPORT_MARGIN_PX
+    );
+    const clampedLeft = Math.max(VIEWPORT_MARGIN_PX, Math.min(rawLeft, maxLeft));
+
+    setPlacement(nextPlacement);
+    setMenuCoords({ top: Math.round(clampedTop), left: Math.round(clampedLeft) });
+  }, [align]);
+
   function handleToggle() {
-    if (!isOpen && menuRef.current) {
-      const rect = menuRef.current.getBoundingClientRect();
-      const viewportWidth = window.innerWidth;
-      const viewportHeight = window.innerHeight;
-      const menuWidth = 264; // w-64 is 256px + borders/padding
-
-      // Vertical placement
-      const spaceBelow = viewportHeight - rect.bottom;
-      const spaceAbove = rect.top;
-      if (spaceBelow < 270 && spaceAbove > 220) {
-        setPlacement("top");
-      } else {
-        setPlacement("bottom");
-      }
-
-      // Horizontal placement: dynamically ensure the menu NEVER overflows the viewport on mobile
-      const offset: { left?: string; right?: string } = {};
-
-      if (
-        viewportWidth < 340 ||
-        (rect.left + menuWidth > viewportWidth - 12 && rect.right - menuWidth < 12)
-      ) {
-        // Center relative to viewport on tiny screens
-        const targetScreenLeft = Math.max(
-          12,
-          Math.floor((viewportWidth - Math.min(menuWidth, viewportWidth - 24)) / 2)
-        );
-        offset.left = `${targetScreenLeft - rect.left}px`;
-      } else if (align === "right" || rect.left + menuWidth > viewportWidth - 12) {
-        if (rect.right - menuWidth >= 12) {
-          offset.right = "0px";
-        } else {
-          const shift = 12 - (rect.right - menuWidth);
-          offset.right = `-${shift}px`;
-        }
-      } else {
-        if (rect.left >= 12) {
-          offset.left = "0px";
-        } else {
-          offset.left = `${12 - rect.left}px`;
-        }
-      }
-
-      setMenuOffset(offset);
+    if (!isOpen) {
+      computePopoverLayout();
     }
     setIsOpen((v) => !v);
   }
 
   useEffect(() => {
-    if (!isOpen || !popoverRef.current) return;
-    popoverRef.current.style.left = menuOffset.left ?? "";
-    popoverRef.current.style.right = menuOffset.right ?? "";
-  }, [isOpen, menuOffset]);
-
-  const fullLocation =
-    location || [venueName, venueAddress].filter(Boolean).join(", ") || "Twin Cities Sanctuary";
-
-  const fullTitle = title.includes("Kantorei") ? title : `${title} — Kantorei`;
-
-  const parsed = parseSingleNaturalDate(dateStr);
-  const startDate = parsed ? parsed.date : new Date();
-  const endDate = new Date(startDate.getTime() + durationHours * 60 * 60 * 1000);
+    if (!isOpen || !popoverRef.current || !menuCoords) return;
+    popoverRef.current.style.top = `${menuCoords.top}px`;
+    popoverRef.current.style.left = `${menuCoords.left}px`;
+  }, [isOpen, menuCoords]);
 
   useEffect(() => {
+    if (!isOpen) return;
+
+    // Refine coordinates after portal mounts with real measured dimensions
+    computePopoverLayout();
+
     function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node | null;
+      if (
+        target &&
+        menuRef.current &&
+        !menuRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setIsOpen(false);
       }
     }
@@ -133,74 +121,35 @@ export default function AddToCalendarButton({
         setIsOpen(false);
       }
     }
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-      document.addEventListener("keydown", handleKeyDown);
-    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", computePopoverLayout, { passive: true, capture: true });
+    window.addEventListener("resize", computePopoverLayout, { passive: true });
+
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", computePopoverLayout, true);
+      window.removeEventListener("resize", computePopoverLayout);
     };
-  }, [isOpen]);
+  }, [isOpen, computePopoverLayout]);
 
-  // 1. Google Calendar Web URL
-  const googleUrl = (() => {
-    const u = new URL("https://calendar.google.com/calendar/render");
-    u.searchParams.set("action", "TEMPLATE");
-    u.searchParams.set("text", fullTitle);
-    u.searchParams.set("dates", `${formatUtcCompact(startDate)}/${formatUtcCompact(endDate)}`);
-    u.searchParams.set("details", description);
-    u.searchParams.set("location", fullLocation);
-    return u.toString();
-  })();
+  const fullLocation =
+    location || [venueName, venueAddress].filter(Boolean).join(", ") || "Twin Cities Sanctuary";
 
-  // 2. Outlook.com Web URL
-  const outlookLiveUrl = (() => {
-    const u = new URL("https://outlook.live.com/calendar/0/deeplink/compose");
-    u.searchParams.set("path", "/calendar/action/compose");
-    u.searchParams.set("rru", "addevent");
-    u.searchParams.set("subject", fullTitle);
-    u.searchParams.set("startdt", formatLocalIso(startDate));
-    u.searchParams.set("enddt", formatLocalIso(endDate));
-    u.searchParams.set("body", description);
-    u.searchParams.set("location", fullLocation);
-    return u.toString();
-  })();
+  const fullTitle = title.includes("Kantorei") ? title : `${title} — Kantorei`;
 
-  // 3. Microsoft 365 (Office 365) Web URL
-  const office365Url = (() => {
-    const u = new URL("https://outlook.office.com/calendar/0/deeplink/compose");
-    u.searchParams.set("path", "/calendar/action/compose");
-    u.searchParams.set("rru", "addevent");
-    u.searchParams.set("subject", fullTitle);
-    u.searchParams.set("startdt", formatLocalIso(startDate));
-    u.searchParams.set("enddt", formatLocalIso(endDate));
-    u.searchParams.set("body", description);
-    u.searchParams.set("location", fullLocation);
-    return u.toString();
-  })();
+  const { googleUrl, outlookLiveUrl, office365Url, icsContent } = buildConcertCalendarArtifacts({
+    fullTitle,
+    description,
+    fullLocation,
+    dateStr,
+    isoDate,
+    durationHours,
+  });
 
-  // 4. Apple Calendar / iCal / Outlook Desktop (.ics file download)
   function handleDownloadIcs() {
-    const icsContent = [
-      "BEGIN:VCALENDAR",
-      "VERSION:2.0",
-      "PRODID:-//Kantorei Choral Ensemble//Concert Calendar//EN",
-      "CALSCALE:GREGORIAN",
-      "METHOD:PUBLISH",
-      "BEGIN:VEVENT",
-      `UID:kantorei-concert-${startDate.getTime()}@kantorei.net`,
-      `DTSTAMP:${formatUtcCompact(new Date())}`,
-      `DTSTART:${formatUtcCompact(startDate)}`,
-      `DTEND:${formatUtcCompact(endDate)}`,
-      `SUMMARY:${escapeIcsText(fullTitle)}`,
-      `DESCRIPTION:${escapeIcsText(description)}`,
-      `LOCATION:${escapeIcsText(fullLocation)}`,
-      "STATUS:CONFIRMED",
-      "END:VEVENT",
-      "END:VCALENDAR",
-    ].join("\r\n");
-
     const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
     const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -231,6 +180,98 @@ export default function AddToCalendarButton({
     dark: "inline-flex min-h-[44px] sm:min-h-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-white/20 bg-navy-900/80 px-3 py-1 text-xs sm:text-sm font-semibold text-ivory-50 shadow-2xs transition hover:border-gold-400 hover:text-gold-300",
   }[variant];
 
+  const popoverMenu =
+    isOpen && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            ref={popoverRef}
+            role="menu"
+            aria-orientation="vertical"
+            className={`fixed z-[60] ${
+              placement === "top" ? "origin-bottom" : "origin-top"
+            } w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-zinc-200 bg-white p-2 shadow-xl ring-1 ring-black/5`}
+          >
+            <div className="border-b border-zinc-100 px-3 py-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
+                Add to Calendar
+              </p>
+              <p className="line-clamp-1 text-sm font-semibold text-navy-950">{fullTitle}</p>
+            </div>
+
+            <div className="py-1 space-y-1">
+              {/* Apple Calendar & iCal Download */}
+              <button
+                type="button"
+                onClick={handleDownloadIcs}
+                role="menuitem"
+                className="flex w-full min-h-[44px] sm:min-h-0 cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-medium text-stone-800 transition hover:bg-stone-100 hover:text-navy-950"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Calendar className="h-4 w-4 text-stone-500" aria-hidden="true" />
+                  <span>Apple Calendar / iCal</span>
+                </div>
+                {downloaded ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600">
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" /> Added
+                  </span>
+                ) : (
+                  <Download className="h-4 w-4 text-stone-400" aria-hidden="true" />
+                )}
+              </button>
+
+              {/* Google Calendar Web */}
+              <a
+                href={googleUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setIsOpen(false)}
+                role="menuitem"
+                className="flex min-h-[44px] sm:min-h-0 cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-stone-800 transition hover:bg-stone-100 hover:text-navy-950"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Calendar className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  <span>Google Calendar</span>
+                </div>
+                <ExternalLink className="h-4 w-4 text-stone-400" aria-hidden="true" />
+              </a>
+
+              {/* Outlook.com Web */}
+              <a
+                href={outlookLiveUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setIsOpen(false)}
+                role="menuitem"
+                className="flex min-h-[44px] sm:min-h-0 cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-stone-800 transition hover:bg-stone-100 hover:text-navy-950"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Calendar className="h-4 w-4 text-blue-600" aria-hidden="true" />
+                  <span>Outlook.com</span>
+                </div>
+                <ExternalLink className="h-4 w-4 text-stone-400" aria-hidden="true" />
+              </a>
+
+              {/* Microsoft 365 Web */}
+              <a
+                href={office365Url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setIsOpen(false)}
+                role="menuitem"
+                className="flex min-h-[44px] sm:min-h-0 cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-stone-800 transition hover:bg-stone-100 hover:text-navy-950"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Calendar className="h-4 w-4 text-sky-600" aria-hidden="true" />
+                  <span>Microsoft 365</span>
+                </div>
+                <ExternalLink className="h-4 w-4 text-stone-400" aria-hidden="true" />
+              </a>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <div ref={menuRef} className={`relative inline-block max-w-full text-left ${className}`}>
       <button
@@ -247,7 +288,7 @@ export default function AddToCalendarButton({
         }
       >
         {downloaded ? (
-          <Check className="h-4 w-4 text-emerald-600" />
+          <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" />
         ) : (
           <CalendarPlus
             className={`h-4 w-4 shrink-0 transition-colors ${
@@ -255,6 +296,7 @@ export default function AddToCalendarButton({
                 ? "text-copper-600 group-hover:text-copper-700"
                 : "text-copper-600"
             }`}
+            aria-hidden="true"
           />
         )}
         {!iconOnly && (
@@ -270,93 +312,7 @@ export default function AddToCalendarButton({
         )}
       </button>
 
-      {isOpen && (
-        <div
-          ref={popoverRef}
-          role="menu"
-          aria-orientation="vertical"
-          className={`absolute ${
-            placement === "top" ? "bottom-full mb-1.5 origin-bottom" : "top-full mt-1.5 origin-top"
-          } z-50 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-zinc-200 bg-white p-2 shadow-xl ring-1 ring-black/5`}
-        >
-          <div className="border-b border-zinc-100 px-3 py-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
-              Add to Calendar
-            </p>
-            <p className="line-clamp-1 text-sm font-semibold text-navy-950">{fullTitle}</p>
-          </div>
-
-          <div className="py-1 space-y-1">
-            {/* Apple Calendar & iCal Download */}
-            <button
-              type="button"
-              onClick={handleDownloadIcs}
-              role="menuitem"
-              className="flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-medium text-stone-800 transition hover:bg-stone-100 hover:text-navy-950"
-            >
-              <div className="flex items-center gap-2.5">
-                <Calendar className="h-4 w-4 text-stone-500" />
-                <span>Apple Calendar / iCal</span>
-              </div>
-              {downloaded ? (
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600">
-                  <Check className="h-3.5 w-3.5" /> Added
-                </span>
-              ) : (
-                <Download className="h-4 w-4 text-stone-400" />
-              )}
-            </button>
-
-            {/* Google Calendar Web */}
-            <a
-              href={googleUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setIsOpen(false)}
-              role="menuitem"
-              className="flex cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-stone-800 transition hover:bg-stone-100 hover:text-navy-950"
-            >
-              <div className="flex items-center gap-2.5">
-                <Calendar className="h-4 w-4 text-emerald-600" />
-                <span>Google Calendar</span>
-              </div>
-              <ExternalLink className="h-4 w-4 text-stone-400" />
-            </a>
-
-            {/* Outlook.com Web */}
-            <a
-              href={outlookLiveUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setIsOpen(false)}
-              role="menuitem"
-              className="flex cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-stone-800 transition hover:bg-stone-100 hover:text-navy-950"
-            >
-              <div className="flex items-center gap-2.5">
-                <Calendar className="h-4 w-4 text-blue-600" />
-                <span>Outlook.com</span>
-              </div>
-              <ExternalLink className="h-4 w-4 text-stone-400" />
-            </a>
-
-            {/* Microsoft 365 Web */}
-            <a
-              href={office365Url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setIsOpen(false)}
-              role="menuitem"
-              className="flex cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-stone-800 transition hover:bg-stone-100 hover:text-navy-950"
-            >
-              <div className="flex items-center gap-2.5">
-                <Calendar className="h-4 w-4 text-sky-600" />
-                <span>Microsoft 365</span>
-              </div>
-              <ExternalLink className="h-4 w-4 text-stone-400" />
-            </a>
-          </div>
-        </div>
-      )}
+      {popoverMenu}
     </div>
   );
 }

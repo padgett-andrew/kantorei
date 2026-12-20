@@ -28,12 +28,16 @@ export function getTodayIso(timeZone = "America/Chicago"): string {
 export function sanitizeNextPath(raw?: string | null, fallback = "/portal"): string {
   if (!raw || typeof raw !== "string") return fallback;
   const trimmed = raw.trim();
-  if (!trimmed || /[\r\n\0\\]/.test(trimmed)) return fallback;
+  if (!trimmed || /[\r\n\t\0\\]/.test(trimmed)) return fallback;
   if (!/^\/(?!\/)/.test(trimmed)) return fallback;
 
   try {
     const parsed = new URL(trimmed, "https://kantorei.net");
-    if (parsed.origin !== "https://kantorei.net" || !parsed.pathname.startsWith("/")) {
+    if (
+      parsed.origin !== "https://kantorei.net" ||
+      !parsed.pathname.startsWith("/") ||
+      parsed.pathname.startsWith("//")
+    ) {
       return fallback;
     }
     if (parsed.pathname === "/api/auth/logout") {

@@ -1,5 +1,6 @@
 import type { ScheduleEvent } from "../../types/schedule";
 import { getAuthSecret } from "../env";
+import { escapeIcsText, formatUtcCompact, getCentralVTimezoneLines } from "./concert-calendar";
 
 async function computeHmacHex(secret: string, message: string): Promise<string> {
   const enc = new TextEncoder();
@@ -36,15 +37,60 @@ export async function verifyCalendarFeedToken(
   return diff === 0;
 }
 
-function parseClockTime(part: string): { hours: number; minutes: number } | null {
-  const match = /(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i.exec(part.trim());
-  if (!match?.[1] || !match[3]) return null;
-  let hours = Number(match[1]);
-  const minutes = Number(match[2] ?? "0");
-  const meridiem = match[3].toUpperCase();
+interface ParsedClockTime {
+  hours: number;
+  minutes: number;
+  meridiem: "AM" | "PM";
+  explicitMeridiem: boolean;
+}
+
+function to24Hour(hour12: number, meridiem: "AM" | "PM"): number {
+  let hours = hour12;
   if (meridiem === "PM" && hours < 12) hours += 12;
   if (meridiem === "AM" && hours === 12) hours = 0;
-  return { hours, minutes };
+  return hours;
+}
+
+function parseClockTime(part: string, fallbackMeridiem?: "AM" | "PM"): ParsedClockTime | null {
+  const match = /(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/i.exec(part.trim());
+  if (!match?.[1]) return null;
+  const rawHour = Number(match[1]);
+  const minutes = Number(match[2] ?? "0");
+  const explicit = match[3] ? (match[3].toUpperCase() as "AM" | "PM") : undefined;
+  const meridiem = explicit ?? fallbackMeridiem;
+  if (!meridiem) return null;
+  if (rawHour < 1 || rawHour > 12 || minutes < 0 || minutes > 59) return null;
+
+  return {
+    hours: to24Hour(rawHour, meridiem),
+    minutes,
+    meridiem,
+    explicitMeridiem: Boolean(explicit),
+  };
+}
+
+function parseTimeRange(rawTime: string): {
+  startClock: ParsedClockTime | null;
+  endClock: ParsedClockTime | null;
+} {
+  const rangeParts = rawTime.split(/\s*[-–—]\s*/);
+  const endClock = rangeParts[1] ? parseClockTime(rangeParts[1]) : null;
+  let startClock = rangeParts[0] ? parseClockTime(rangeParts[0], endClock?.meridiem) : null;
+
+  // Inherit end meridiem cleanly for ranges like "7:00 - 9:30 PM", and flip for morning-to-afternoon like "11:00 - 1:30 PM"
+  if (startClock && endClock && !startClock.explicitMeridiem) {
+    const startTotal = startClock.hours * 60 + startClock.minutes;
+    const endTotal = endClock.hours * 60 + endClock.minutes;
+    if (startTotal >= endTotal) {
+      const opposite: "AM" | "PM" = endClock.meridiem === "PM" ? "AM" : "PM";
+      const flipped = rangeParts[0] ? parseClockTime(rangeParts[0], opposite) : null;
+      if (flipped && flipped.hours * 60 + flipped.minutes < endTotal) {
+        startClock = flipped;
+      }
+    }
+  }
+
+  return { startClock, endClock };
 }
 
 function formatIcsLocalDateTime(isoDate: string, hours: number, minutes: number): string {
@@ -64,42 +110,8 @@ function addDaysCompact(isoDate: string, days: number): string {
   return addDaysIso(isoDate, days).replace(/-/g, "");
 }
 
-function escapeIcsText(value: string): string {
-  return value
-    .replace(/\\/g, "\\\\")
-    .replace(/;/g, "\\;")
-    .replace(/,/g, "\\,")
-    .replace(/\r?\n/g, "\\n");
-}
-
-function getCentralVTimezoneLines(timeZone: string): string[] {
-  if (timeZone !== "America/Chicago") return [];
-  return [
-    "BEGIN:VTIMEZONE",
-    "TZID:America/Chicago",
-    "X-LIC-LOCATION:America/Chicago",
-    "BEGIN:DAYLIGHT",
-    "TZOFFSETFROM:-0600",
-    "TZOFFSETTO:-0500",
-    "TZNAME:CDT",
-    "DTSTART:19700308T020000",
-    "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU",
-    "END:DAYLIGHT",
-    "BEGIN:STANDARD",
-    "TZOFFSETFROM:-0500",
-    "TZOFFSETTO:-0600",
-    "TZNAME:CST",
-    "DTSTART:19701101T020000",
-    "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU",
-    "END:STANDARD",
-    "END:VTIMEZONE",
-  ];
-}
-
 function buildEventTimeLines(ev: ScheduleEvent, timeZone: string): string[] {
-  const rangeParts = ev.time.split(/\s*[-–—]\s*/);
-  const startClock = rangeParts[0] ? parseClockTime(rangeParts[0]) : null;
-  const endClock = rangeParts[1] ? parseClockTime(rangeParts[1]) : null;
+  const { startClock, endClock } = parseTimeRange(ev.time);
 
   if (!startClock) {
     return [
@@ -145,10 +157,7 @@ export function buildIcsCalendar(params: {
   timeZone: string;
 }): string {
   const { events, choirName, timeZone } = params;
-  const dtStamp = new Date()
-    .toISOString()
-    .replace(/[-:]/g, "")
-    .replace(/\.\d{3}/, "");
+  const dtStamp = formatUtcCompact(new Date());
 
   const lines: string[] = [
     "BEGIN:VCALENDAR",

@@ -39,6 +39,10 @@ const PUBLIC_ROUTE_ALLOWLIST: ReadonlyMap<string, string> = new Map([
   ["src/pages/api/health.ts", "Unauthenticated uptime probe (zero secret leakage)"],
   ["src/pages/api/subscribe.ts", "Public Friends of Kantorei MailerLite signup"],
   [
+    "src/pages/api/telemetry.ts",
+    "Public same-origin Web Vitals & runtime error beacon (strict Zod, zero PII)",
+  ],
+  [
     "src/pages/api/webhooks/incoming-email.ts",
     "Fail-closed secret-authenticated inbound email webhook",
   ],

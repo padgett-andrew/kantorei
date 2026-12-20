@@ -72,6 +72,9 @@ export async function sendAuditionSubmissionEmail(
        </div>`
     : "";
 
+  const safeSubjectChoir = choirName.replace(/[\r\n]+/g, " ").trim();
+  const safeSubjectName = name.replace(/[\r\n]+/g, " ").trim();
+
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -83,7 +86,7 @@ export async function sendAuditionSubmissionEmail(
       from: fromEmail,
       to: [destination],
       reply_to: email,
-      subject: `[${choirName} Audition] ${name} (${voicePart})`,
+      subject: `[${safeSubjectChoir} Audition] ${safeSubjectName} (${voicePart})`,
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #1e293b;">
           ${sandboxNotice}

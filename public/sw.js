@@ -1,5 +1,5 @@
 // public/sw.js — Kantorei Singer Portal Offline Service Worker
-const CACHE_NAME = 'kantorei-sw-v3';
+const CACHE_NAME = 'kantorei-sw-v4';
 const OFFLINE_FALLBACK_URL = '/offline.html';
 
 const CORE_PRECACHE_URLS = [
@@ -10,7 +10,31 @@ const CORE_PRECACHE_URLS = [
   '/images/kantorei-logo-transparent.png',
 ];
 
-// Install: pre-cache offline fallback and static assets only (never precache dynamic SSR HTML '/')
+function isSensitiveAuthPath(pathname) {
+  return pathname === '/portal' || pathname.startsWith('/portal/') || pathname === '/login';
+}
+
+async function purgeSensitiveCacheEntries() {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const requests = await cache.keys();
+    await Promise.all(
+      requests
+        .filter((req) => {
+          try {
+            return isSensitiveAuthPath(new URL(req.url).pathname);
+          } catch {
+            return false;
+          }
+        })
+        .map((req) => cache.delete(req))
+    );
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
+
+// Install: pre-cache offline fallback and static assets only (never precache dynamic SSR HTML)
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
@@ -23,21 +47,31 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// Activate: clean up outdated caches (including obsolete external font cache)
+// Activate: remove legacy caches (including v1-v3 that may hold /portal/* HTML), purge any sensitive keys, then claim clients
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter(
-            (k) =>
-              (k.startsWith('kantorei-sw-') && k !== CACHE_NAME) || k === 'kantorei-fonts-v1'
-          )
-          .map((k) => caches.delete(k))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter(
+              (k) =>
+                (k.startsWith('kantorei-sw-') && k !== CACHE_NAME) || k === 'kantorei-fonts-v1'
+            )
+            .map((k) => caches.delete(k))
+        )
       )
-    )
+      .then(() => purgeSensitiveCacheEntries())
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
+});
+
+// Allow client pages (e.g. logout) to proactively purge any sensitive entries
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'CLEAR_AUTH_CACHE') {
+    event.waitUntil(purgeSensitiveCacheEntries());
+  }
 });
 
 // Helper: fetch with an explicit timeout to prevent hanging on zombie/dead Wi-Fi connections
@@ -55,15 +89,38 @@ async function fetchWithTimeout(request, timeoutMs = 2500) {
 function isCacheableHtmlResponse(response) {
   if (!response || !response.ok || response.redirected) return false;
   const cacheControl = (response.headers.get('cache-control') || '').toLowerCase();
-  return !cacheControl.includes('no-store');
+  if (cacheControl.includes('no-store') || cacheControl.includes('private')) return false;
+  return true;
+}
+
+async function offlineFallbackResponse() {
+  const cache = await caches.open(CACHE_NAME);
+  const fallback = await cache.match(OFFLINE_FALLBACK_URL);
+  return (
+    fallback ||
+    new Response('Offline in rehearsal space. Please reconnect to Wi-Fi.', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    })
+  );
 }
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // On logout POST, proactively purge any sensitive cached entries without intercepting the POST
+  if (request.method === 'POST' && url.pathname === '/api/auth/logout') {
+    event.waitUntil(purgeSensitiveCacheEntries());
+    return;
+  }
+
   // Only intercept same-origin HTTP/HTTPS GET requests
-  if (request.method !== 'GET' || url.origin !== self.location.origin) {
+  if (request.method !== 'GET') {
     return;
   }
 
@@ -87,7 +144,7 @@ self.addEventListener('fetch', (event) => {
           .then((networkRes) => {
             if (networkRes && networkRes.ok) {
               const resClone = networkRes.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, resClone));
+              event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(request, resClone)));
             }
             return networkRes;
           })
@@ -98,44 +155,17 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 2. HTML Navigations:
-  //    - Authenticated /portal/* HTML uses Network-First with 2.5s timeout fallback
-  //      and evicts cached copies on auth redirects or 401/403 responses.
-  //    - Public HTML uses Stale-While-Revalidate with 2.5s timeout circuit breaker.
+  //    - Authenticated /portal/* and /login HTML are NEVER stored in or served from Cache Storage
+  //      (prevents post-logout singer PII leaks and stale login redirects).
+  //    - Public cacheable HTML uses Stale-While-Revalidate with a 2.5s timeout circuit breaker.
   const isHtmlNavigation =
     request.mode === 'navigate' ||
     (request.headers.get('accept') && request.headers.get('accept').includes('text/html'));
 
   if (isHtmlNavigation) {
-    const isPortalRoute = url.pathname === '/portal' || url.pathname.startsWith('/portal/');
-
-    if (isPortalRoute) {
+    if (isSensitiveAuthPath(url.pathname)) {
       event.respondWith(
-        caches.open(CACHE_NAME).then(async (cache) => {
-          try {
-            const networkRes = await fetchWithTimeout(request, 2500);
-            if (networkRes.redirected || networkRes.status === 401 || networkRes.status === 403) {
-              await cache.delete(request);
-              return networkRes;
-            }
-            if (isCacheableHtmlResponse(networkRes)) {
-              cache.put(request, networkRes.clone());
-            }
-            return networkRes;
-          } catch {
-            const cachedResponse = await cache.match(request);
-            if (cachedResponse) {
-              return cachedResponse;
-            }
-            const fallback = await cache.match(OFFLINE_FALLBACK_URL);
-            return (
-              fallback ||
-              new Response('Offline in rehearsal space. Please reconnect to Wi-Fi.', {
-                status: 503,
-                headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-              })
-            );
-          }
-        })
+        fetchWithTimeout(request, 5000).catch(() => offlineFallbackResponse())
       );
       return;
     }
@@ -147,22 +177,18 @@ self.addEventListener('fetch', (event) => {
         const networkFetchPromise = fetchWithTimeout(request, 2500)
           .then((networkRes) => {
             if (isCacheableHtmlResponse(networkRes)) {
-              cache.put(request, networkRes.clone());
+              const resClone = networkRes.clone();
+              event.waitUntil(cache.put(request, resClone));
+            } else {
+              event.waitUntil(cache.delete(request));
             }
             return networkRes;
           })
-          .catch(async () => {
+          .catch(() => {
             if (cachedResponse) {
               return cachedResponse;
             }
-            const fallback = await cache.match(OFFLINE_FALLBACK_URL);
-            return (
-              fallback ||
-              new Response('Offline in rehearsal space. Please reconnect to Wi-Fi.', {
-                status: 503,
-                headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-              })
-            );
+            return offlineFallbackResponse();
           });
 
         if (cachedResponse) {

@@ -228,4 +228,72 @@ describe("offline-queue", () => {
     expect(remainingIds).toEqual([second.id]);
     expect(getSyncErrors().length).toBe(2);
   });
+
+  it("retries HTTP 429 Too Many Requests instead of discarding the mutation", async () => {
+    clearSyncErrors();
+    const item = enqueueOfflineMutation({
+      url: "/api/absences",
+      method: "POST",
+      body: { eventId: "reh-429" },
+      label: "Rate limited notice",
+    });
+
+    const throttledFetch = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "Slow down" }), {
+        status: 429,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const result = await flushOfflineQueue(throttledFetch as unknown as typeof fetch);
+    expect(result.sent).toBe(0);
+    expect(result.remaining).toBe(1);
+    expect(result.failed).toHaveLength(0);
+
+    const pending = getPendingMutations();
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.id).toBe(item.id);
+    expect(pending[0]?.attempts).toBe(1);
+  });
+
+  it("preserves concurrently enqueued mutations and shares the active flush promise", async () => {
+    const first = enqueueOfflineMutation({
+      url: "/api/absences",
+      method: "POST",
+      body: { eventId: "reh-1" },
+      label: "First notice",
+    });
+
+    let resolveFetch: ((res: Response) => void) | undefined;
+    const slowFetch = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+
+    // First caller starts flush; second caller (e.g. OfflineStatusBanner) joins the SAME in-flight promise
+    const p1 = flushOfflineQueue(slowFetch as unknown as typeof fetch);
+    const p2 = flushOfflineQueue(slowFetch as unknown as typeof fetch);
+
+    // Enqueue a brand-new mutation while the first request is still in flight
+    const midFlight = enqueueOfflineMutation({
+      url: "/api/snacks",
+      method: "POST",
+      body: { eventId: "reh-2", slot: 2 },
+      label: "Mid-flush snack claim",
+    });
+
+    resolveFetch?.(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    expect(slowFetch).toHaveBeenCalledTimes(1);
+    expect(r1).toEqual(r2);
+    expect(r1.sent).toBe(1);
+    expect(r1.remaining).toBe(1);
+
+    const pendingIds = getPendingMutations().map((m) => m.id);
+    expect(pendingIds).not.toContain(first.id);
+    expect(pendingIds).toEqual([midFlight.id]);
+  });
 });

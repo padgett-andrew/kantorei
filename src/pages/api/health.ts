@@ -249,7 +249,7 @@ async function checkOptionalJsonProbe(params: {
   name: string;
   key: string;
   url: string;
-  authorization: string;
+  authorization: string | (() => string);
   allowDemo: boolean;
 }): Promise<{ result?: ServiceCheckStatus; degraded: boolean }> {
   const { name, key, url, authorization, allowDemo } = params;
@@ -257,8 +257,9 @@ async function checkOptionalJsonProbe(params: {
 
   const t0 = Date.now();
   try {
+    const authHeader = typeof authorization === "function" ? authorization() : authorization;
     const res = await fetch(url, {
-      headers: { Authorization: authorization, Accept: "application/json" },
+      headers: { Authorization: authHeader, Accept: "application/json" },
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
     const latencyMs = Date.now() - t0;
@@ -350,7 +351,7 @@ export const GET: APIRoute = async ({ locals }) => {
       name: "Ticket Tailor",
       key: ttKey,
       url: "https://api.tickettailor.com/v1/events?limit=1",
-      authorization: `Basic ${btoa(`${ttKey}:`)}`,
+      authorization: () => `Basic ${btoa(`${ttKey}:`)}`,
       allowDemo,
     }),
     checkOptionalJsonProbe({

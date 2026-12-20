@@ -63,8 +63,17 @@ const DEFAULT_SWR_SECONDS = 86_400;
 
 const memoryCache = new Map<string, MemoryCacheEntry>();
 const persistentMemoryCache = new Map<string, string>();
-const inFlight = new Map<string, Promise<unknown>>();
-let cacheGeneration = 0;
+const inFlight = new Map<string, Promise<string>>();
+const keyGenerations = new Map<string, number>();
+let globalCacheGeneration = 0;
+
+function getKeyGeneration(key: string): string {
+  return `${globalCacheGeneration}:${keyGenerations.get(key) ?? 0}`;
+}
+
+function bumpKeyGeneration(key: string): void {
+  keyGenerations.set(key, (keyGenerations.get(key) ?? 0) + 1);
+}
 
 function normalizeOrigin(raw?: string | null): string | null {
   if (!raw) return null;
@@ -119,10 +128,12 @@ function resolveOptions(input?: string | App.Locals | CacheFetchOptions) {
 export function resolveCacheOrigin(originOrLocals?: string | App.Locals): string {
   const explicit = typeof originOrLocals === "string" ? originOrLocals : undefined;
   const locals = typeof originOrLocals === "object" ? originOrLocals : undefined;
+  // Prefer canonical PUBLIC_SITE_URL when configured so apex/www/preview hosts share one invalidation key;
+  // fall back to per-request locals.requestOrigin when PUBLIC_SITE_URL is unset.
   return (
     normalizeOrigin(explicit) ||
-    normalizeOrigin(locals?.requestOrigin) ||
     normalizeOrigin(getEnv("PUBLIC_SITE_URL", locals)) ||
+    normalizeOrigin(locals?.requestOrigin) ||
     "https://kantorei.net"
   );
 }
@@ -215,15 +226,15 @@ async function readEdgeEnvelope<T>(
 }
 
 function startDedupedFetch<T>(ctx: FetchCtx<T>): Promise<T> {
-  const gen = cacheGeneration;
-  const promise = (async () => {
+  const gen = getKeyGeneration(ctx.key);
+  const jsonPromise: Promise<string> = (async () => {
     try {
       const freshData = await ctx.fetcher();
-      if (cacheGeneration === gen) {
+      const dataJson = JSON.stringify(freshData);
+      if (getKeyGeneration(ctx.key) === gen) {
         const now = Date.now();
         const freshUntil = now + ctx.ttlMs;
         const staleUntil = freshUntil + ctx.swrMs;
-        const dataJson = JSON.stringify(freshData);
         memoryCache.set(ctx.key, { dataJson, fetchedAt: now, freshUntil, staleUntil });
         persistentMemoryCache.set(ctx.key, dataJson);
         writeEdgeEnvelope(
@@ -233,7 +244,7 @@ function startDedupedFetch<T>(ctx: FetchCtx<T>): Promise<T> {
           ctx.waitUntil
         );
       }
-      return freshData;
+      return dataJson;
     } catch (err) {
       const fallbackJson = ctx.staleFallbackJson ?? persistentMemoryCache.get(ctx.key);
       if (fallbackJson !== undefined) {
@@ -241,18 +252,18 @@ function startDedupedFetch<T>(ctx: FetchCtx<T>): Promise<T> {
           `[Cache Resilience] Fetch failed for tag "${ctx.tag}". Serving stale cached data. Reason:`,
           err instanceof Error ? err.message : err
         );
-        return JSON.parse(fallbackJson) as T;
+        return fallbackJson;
       }
       throw err;
     }
   })();
 
-  inFlight.set(ctx.key, promise);
+  inFlight.set(ctx.key, jsonPromise);
   const cleanup = () => {
-    if (inFlight.get(ctx.key) === promise) inFlight.delete(ctx.key);
+    if (inFlight.get(ctx.key) === jsonPromise) inFlight.delete(ctx.key);
   };
-  void promise.then(cleanup, cleanup);
-  return promise;
+  void jsonPromise.then(cleanup, cleanup);
+  return jsonPromise.then((dataJson) => JSON.parse(dataJson) as T);
 }
 
 function triggerBackgroundRefresh<T>(ctx: FetchCtx<T>): void {
@@ -296,15 +307,16 @@ export async function cachedFetchJson<T>(
     }
   }
 
-  // 2. In-flight request deduplication
+  // 2. In-flight request deduplication (clone parsed JSON per waiter to prevent shared-mutation bugs)
   const pending = inFlight.get(key);
-  if (pending) return (await pending) as T;
+  if (pending) return JSON.parse(await pending) as T;
 
-  // 3. Cloudflare caches.default SWR envelope read
+  // 3. Cloudflare caches.default SWR envelope read (guarded by per-key generation across await)
   let staleEdgeFallbackJson: string | undefined;
   if (edgeCache) {
+    const edgeGen = getKeyGeneration(key);
     const env = await readEdgeEnvelope<T>(edgeCache, key, ttlMs, swrMs);
-    if (env) {
+    if (env && getKeyGeneration(key) === edgeGen) {
       const dataJson = JSON.stringify(env.data);
       persistentMemoryCache.set(key, dataJson);
       staleEdgeFallbackJson = dataJson;
@@ -319,12 +331,12 @@ export async function cachedFetchJson<T>(
         if (now >= env.freshUntil) {
           triggerBackgroundRefresh({ ...baseCtx, staleFallbackJson: dataJson });
         }
-        return env.data;
+        return JSON.parse(dataJson) as T;
       }
     }
 
     const racedPending = inFlight.get(key);
-    if (racedPending) return (await racedPending) as T;
+    if (racedPending) return JSON.parse(await racedPending) as T;
   }
 
   return startDedupedFetch({
@@ -337,8 +349,8 @@ export async function invalidateCacheTag(
   tag: CacheTag,
   originOrLocals?: string | App.Locals
 ): Promise<void> {
-  cacheGeneration += 1;
   const key = buildCacheUrl(tag, originOrLocals);
+  bumpKeyGeneration(key);
   memoryCache.delete(key);
   persistentMemoryCache.delete(key);
   inFlight.delete(key);
@@ -350,7 +362,8 @@ export async function invalidateCacheTag(
 }
 
 export function clearMemoryCache(): void {
-  cacheGeneration += 1;
+  globalCacheGeneration += 1;
+  keyGenerations.clear();
   memoryCache.clear();
   persistentMemoryCache.clear();
   inFlight.clear();
