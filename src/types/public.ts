@@ -48,6 +48,10 @@ export interface InstagramPostCard {
   shortcode: string;
   url: string;
   embedUrl: string;
+  imageUrl?: string;
+  caption?: string;
+  timestamp?: string;
+  mediaType?: "IMAGE" | "VIDEO" | "CAROUSEL_ALBUM";
 }
 
 export interface InstagramShowcase {

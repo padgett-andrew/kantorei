@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { SubscribeRequestSchema } from "../../lib/domain/schemas-public";
-import { addSubscriberToMailerLite } from "../../lib/providers/mailerlite";
+import { addNewsletterSubscriber } from "../../lib/providers/newsletter";
 
 export const POST: APIRoute = async ({ request, locals }) => {
   let body: Record<string, unknown> = {};
@@ -51,9 +51,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const { email, name, source } = parsed.data;
 
-  // 3. Dispatch subscriber directly to MailerLite
+  // 3. Dispatch subscriber to the active newsletter provider (MailerLite or Mailchimp)
   try {
-    const mlRes = await addSubscriberToMailerLite(
+    const subRes = await addNewsletterSubscriber(
       {
         email,
         name,
@@ -62,8 +62,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       locals
     );
 
-    if (mlRes.success === false) {
-      console.warn("[Subscribe Warning] MailerLite sync returned error:", mlRes.error);
+    if (subRes.success === false) {
+      console.warn(`[Subscribe Warning] ${subRes.provider} sync returned error:`, subRes.error);
       return new Response(
         JSON.stringify({
           ok: false,

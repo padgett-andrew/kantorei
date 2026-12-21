@@ -1,15 +1,16 @@
 # Production Handover & Cloudflare Setup Playbook
 
-This document is the exact step-by-step runbook for moving Kantorei's live production environment from a staging Worker subdomain (`<staging-account>.workers.dev`) to Kantorei's official 501(c)(3) Cloudflare organization account at `kantorei.net`.
+This document is the exact step-by-step runbook for moving Kantorei's live production environment from a staging Worker subdomain (`<staging-account>.workers.dev`) to Kantorei's official 501(c)(3) Cloudflare organization account at `kantoreimn.org` (with `kantorei.net` 301-redirected to `kantoreimn.org`).
 
 ---
 
 ## 1. Cloudflare Account & Domain Setup (Kantorei 501(c)(3))
 
 1. **Create/Log into Kantorei's Cloudflare Account:**
-   * Go to [dash.cloudflare.com](https://dash.cloudflare.com) and log in with the organization's official admin email (e.g., `admin@kantorei.net`).
-2. **Add Domain `kantorei.net`:**
-   * Click **Add a domain** $\rightarrow$ enter `kantorei.net` $\rightarrow$ select the **Free Plan ($0/month)**.
+   * Go to [dash.cloudflare.com](https://dash.cloudflare.com) and log in with the organization's official admin email (e.g., `admin@kantoreimn.org`).
+2. **Add Domains `kantoreimn.org` and `kantorei.net`:**
+   * Click **Add a domain** $\rightarrow$ enter `kantoreimn.org` $\rightarrow$ select the **Free Plan ($0/month)**.
+   * Repeat for `kantorei.net` (preserving existing MX/SPF/DKIM email records) and add a 301 Redirect Rule forwarding `kantorei.net/*` and `www.kantorei.net/*` to `https://kantoreimn.org/*` with query strings preserved.
    * Update the nameservers at your registrar (GoDaddy, Google Domains / Squarespace, Namecheap) to Cloudflare's assigned nameservers.
    * SSL/TLS encryption mode: Set to **Full (strict)**.
 
@@ -23,7 +24,7 @@ This document is the exact step-by-step runbook for moving Kantorei's live produ
      * `Account` | `Worker Scripts` | `Edit`
      * `Zone` | `Workers Routes` | `Edit`
    * **Account Resources:** Select Kantorei's Account.
-   * **Zone Resources:** Select `kantorei.net`.
+   * **Zone Resources:** Select `kantoreimn.org` (and `kantorei.net`).
 3. Click **Continue to summary $\rightarrow$ Create Token**. Copy the token.
 4. Copy Kantorei's **Account ID** (found on the Workers & Pages overview sidebar).
 
@@ -46,7 +47,7 @@ In your GitHub repository (`padgett-andrew/kantorei`):
 1. Create a local `.env.production` file (this file is git-ignored):
    ```env
    # Core & Stateless Auth
-   PUBLIC_SITE_URL="https://kantorei.net"
+   PUBLIC_SITE_URL="https://kantoreimn.org"
    AUTH_SECRET="<generate with: openssl rand -base64 32>"
    DEV_PREVIEW_BYPASS="false"
 
@@ -58,7 +59,7 @@ In your GitHub repository (`padgett-andrew/kantorei`):
 
    # Resend Email (Live Domain)
    RESEND_API_KEY="re_..."
-   PORTAL_FROM_EMAIL="Kantorei Portal <portal@kantorei.net>"
+   PORTAL_FROM_EMAIL="Kantorei Portal <portal@kantoreimn.org>"
    SANDBOX_OVERRIDE_EMAIL=""
    ```
 
@@ -80,12 +81,12 @@ Or paste the secrets into the Cloudflare Dashboard under **Workers & Pages $\rig
 
 ---
 
-## 6. Attach Custom Domain `kantorei.net`
+## 6. Attach Custom Domain `kantoreimn.org`
 
 1. In the Cloudflare Dashboard, open **Workers & Pages $\rightarrow$ kantorei-web $\rightarrow$ Settings $\rightarrow$ Domains & Routes**.
 2. Click **Add $\rightarrow$ Custom Domain**:
-   * Add `kantorei.net`
-   * Add `www.kantorei.net`
+   * Add `kantoreimn.org`
+   * Add `www.kantoreimn.org`
 3. Cloudflare will automatically provision edge SSL certificates within a few minutes.
 
 ---

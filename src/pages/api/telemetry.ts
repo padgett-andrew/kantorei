@@ -48,7 +48,7 @@ function sanitizePathnameOnly(raw: string): string {
   const withoutControls = raw.replace(/[\r\n\t\0]/g, "").trim();
   if (!withoutControls) return "/";
   try {
-    const parsed = new URL(withoutControls, "https://kantorei.net");
+    const parsed = new URL(withoutControls, "https://kantoreimn.org");
     return parsed.pathname.slice(0, 160) || "/";
   } catch {
     const stripped = withoutControls.split(/[?#]/)[0] ?? "/";

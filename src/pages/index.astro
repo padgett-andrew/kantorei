@@ -10,7 +10,7 @@ import HomeAuditionsCallout from "../components/home/HomeAuditionsCallout.astro"
 import { getPortalConfig } from '../lib/providers/google/sheets-config';
 import { getConcerts, getMedia } from '../lib/providers/google/sheets-public';
 import { extractYouTubeEmbedUrl } from '../lib/domain/youtube';
-import { getInstagramShowcase } from '../lib/providers/media';
+import { getInstagramShowcase } from '../lib/providers/instagram';
 import { getTodayIso } from '../lib/domain/utils';
 import { detectProviderFromUrl } from '../lib/providers/tickettailor/tickettailor-urls';
 import { getSiteUrl, buildWebSiteSchema, buildConcertEventSchemas } from '../lib/domain/seo';
@@ -21,7 +21,7 @@ const [config, concerts, media] = await Promise.all([
   getMedia(Astro.locals),
 ]);
 
-const instagramShowcase = await getInstagramShowcase(config);
+const instagramShowcase = await getInstagramShowcase(config, Astro.locals);
 const featuredInstagram = instagramShowcase.posts.slice(0, 3);
 const choirName = config.Choir_Name || "Kantorei";
 const activeConcerts = concerts.filter(
@@ -197,7 +197,7 @@ const homeOgImage =
 <PublicLayout
   title={`${choirName} | Premier Twin Cities A Cappella Chamber Choir · Minneapolis & St. Paul, MN`}
   description={`${choirName} is one of Minnesota's premier a cappella chamber choirs, based in Minneapolis and Saint Paul (Twin Cities). Explore upcoming choral concerts, our beloved Advent & Christmas traditions, singer auditions, and recordings.`}
-  keywords="choral music twin cities, best choirs in the twin cities, chamber choir minneapolis, a cappella choir st paul, Christmas concerts twin cities, Advent with Kantorei, choir auditions twin cities, choral concerts minneapolis, kantorei minnesota, kantorei net"
+  keywords="choral music twin cities, best choirs in the twin cities, chamber choir minneapolis, a cappella choir st paul, Christmas concerts twin cities, Advent with Kantorei, choir auditions twin cities, choral concerts minneapolis, kantorei minnesota, kantoreimn.org"
   ogImage={homeOgImage}
   structuredData={homeStructuredData}
 >

@@ -219,17 +219,43 @@ check("LGL Donation Form URL", Boolean(lglUrl), {
 });
 
 // -----------------------------------------------------------------------------
-// 5. Friends of Kantorei & Newsletter (MailerLite)
+// 5. Friends of Kantorei & Newsletter (MailerLite or Mailchimp)
 // -----------------------------------------------------------------------------
-console.log("\n5. Friends of Kantorei & Newsletter (MailerLite)");
+console.log("\n5. Friends of Kantorei & Newsletter (MailerLite / Mailchimp)");
 
 const mlApiKey = (env.MAILERLITE_API_KEY || "").trim();
-if (!mlApiKey) {
-  check("MAILERLITE_API_KEY", false, {
-    info: "Unset: Newsletter signups will log to console in sandbox mode without calling MailerLite API.",
+const mcApiKey = (env.MAILCHIMP_API_KEY || "").trim();
+if (mlApiKey && mlApiKey !== "DEMO") {
+  check("MAILERLITE_API_KEY (active newsletter provider)", true);
+} else if (mcApiKey && mcApiKey !== "DEMO") {
+  const hasDc = /-[a-z]{2}\d{1,3}$/i.test(mcApiKey);
+  check("MAILCHIMP_API_KEY (active newsletter provider)", hasDc, {
+    warning: "MAILCHIMP_API_KEY should end with a datacenter suffix (e.g. '-us21').",
   });
 } else {
-  check("MAILERLITE_API_KEY", true);
+  check("Newsletter Provider (MAILERLITE_API_KEY / MAILCHIMP_API_KEY)", false, {
+    info: "Unset: Newsletter signups will simulate in sandbox mode without calling MailerLite or Mailchimp.",
+  });
+}
+
+// -----------------------------------------------------------------------------
+// 6. Official Instagram API
+// -----------------------------------------------------------------------------
+console.log("\n6. Official Instagram API");
+
+const igToken = (env.INSTAGRAM_ACCESS_TOKEN || "").trim();
+const igUserId = (env.INSTAGRAM_USER_ID || "").trim();
+if (!igToken || igToken === "DEMO") {
+  check("INSTAGRAM_ACCESS_TOKEN", false, {
+    info: "Unset: Instagram showcase will use Config.Instagram_Posts or curated fallback shortcodes.",
+  });
+} else if (!/^IG/i.test(igToken) && !igUserId) {
+  check("INSTAGRAM_USER_ID", false, {
+    warning:
+      "INSTAGRAM_ACCESS_TOKEN looks like a Facebook Graph token (non-'IG' prefix) without INSTAGRAM_USER_ID.",
+  });
+} else {
+  check("INSTAGRAM_ACCESS_TOKEN", true);
 }
 
 // -----------------------------------------------------------------------------

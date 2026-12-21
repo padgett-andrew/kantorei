@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { timingSafeEqual } from "../../../lib/auth";
 import { getEnv, getEnvironmentMode } from "../../../lib/env";
-import { addSubscriberToMailerLite } from "../../../lib/providers/mailerlite";
+import { addNewsletterSubscriber } from "../../../lib/providers/newsletter";
 
 export interface QuestionItem {
   question?: unknown;
@@ -295,10 +295,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
   }
 
-  // Dispatch subscriptions directly to MailerLite
+  // Dispatch subscriptions to active newsletter provider (MailerLite or Mailchimp)
   const results = await Promise.allSettled(
     Array.from(subscribersToSync.values()).map(async (sub) => {
-      const mlRes = await addSubscriberToMailerLite(
+      const subRes = await addNewsletterSubscriber(
         {
           email: sub.email,
           name: sub.name,
@@ -309,7 +309,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
       return {
         email: sub.email,
-        mailerLiteSaved: mlRes.success,
+        provider: subRes.provider,
+        saved: subRes.success,
+        mailerLiteSaved: subRes.success,
       };
     })
   );

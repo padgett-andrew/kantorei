@@ -4,7 +4,7 @@ Kantorei uses a single **Choir Google Sheet** inside a Google Workspace for Nonp
 
 - Share `GOOGLE_SERVICE_ACCOUNT_EMAIL` as **Content Manager / Editor** on the Choir Google Sheet and **Viewer** on the Repertoire Drive folder and Handbook/Strategic Plan Google Docs.
 - Run `npm run init:sheets` to idempotently provision missing tabs, frozen header rows, and data-validation dropdowns.
-- **Secret Isolation Invariant:** Privileged credentials (`AUTH_SECRET`, `GOOGLE_PRIVATE_KEY`, `RESEND_API_KEY`, `MAILERLITE_API_KEY`, `TICKET_TAILOR_API_KEY`, `TICKET_TAILOR_WEBHOOK_SECRET`, `EMAIL_BOT_WEBHOOK_SECRET`) are **strictly** bound via Cloudflare Workers secrets / `.env` and are **never** read from the shared `Config` Google Sheet.
+- **Secret Isolation Invariant:** Privileged credentials (`AUTH_SECRET`, `GOOGLE_PRIVATE_KEY`, `RESEND_API_KEY`, `MAILERLITE_API_KEY`, `MAILCHIMP_API_KEY`, `TICKET_TAILOR_API_KEY`, `TICKET_TAILOR_WEBHOOK_SECRET`, `EMAIL_BOT_WEBHOOK_SECRET`, `INSTAGRAM_ACCESS_TOKEN`) are **strictly** bound via Cloudflare Workers secrets / `.env` and are **never** read from the shared `Config` Google Sheet.
 
 ---
 

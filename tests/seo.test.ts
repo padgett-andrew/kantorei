@@ -35,16 +35,16 @@ describe("SEO & Entity Disambiguation Architecture", () => {
   };
 
   describe("getSiteUrl and toAbsoluteUrl", () => {
-    it("defaults to https://kantorei.net when no env override is present", () => {
+    it("defaults to https://kantoreimn.org when no env override is present", () => {
       const url = getSiteUrl();
-      expect(url).toBe("https://kantorei.net");
+      expect(url).toBe("https://kantoreimn.org");
     });
 
     it("converts relative asset paths into absolute URLs", () => {
       expect(toAbsoluteUrl("/images/kantorei-logo.webp")).toBe(
-        "https://kantorei.net/images/kantorei-logo.webp"
+        "https://kantoreimn.org/images/kantorei-logo.webp"
       );
-      expect(toAbsoluteUrl("images/advent.webp")).toBe("https://kantorei.net/images/advent.webp");
+      expect(toAbsoluteUrl("images/advent.webp")).toBe("https://kantoreimn.org/images/advent.webp");
     });
 
     it("leaves already-absolute URLs intact", () => {
@@ -56,7 +56,7 @@ describe("SEO & Entity Disambiguation Architecture", () => {
 
   describe("buildMusicGroupSchema (Entity Disambiguation)", () => {
     it("generates rich schema with explicit Twin Cities & Minnesota entity anchors", () => {
-      const schema = buildMusicGroupSchema(mockConfig, "https://kantorei.net");
+      const schema = buildMusicGroupSchema(mockConfig, "https://kantoreimn.org");
 
       expect(schema["@context"]).toBe("https://schema.org");
       expect(schema["@type"]).toContain("MusicGroup");
@@ -93,11 +93,11 @@ describe("SEO & Entity Disambiguation Architecture", () => {
 
   describe("buildWebSiteSchema", () => {
     it("builds canonical website schema with publisher reference", () => {
-      const schema = buildWebSiteSchema("https://kantorei.net", "Kantorei");
+      const schema = buildWebSiteSchema("https://kantoreimn.org", "Kantorei");
       expect(schema["@type"]).toBe("WebSite");
-      expect(schema.url).toBe("https://kantorei.net");
+      expect(schema.url).toBe("https://kantoreimn.org");
       expect(schema.name).toContain("Twin Cities");
-      expect(schema.publisher["@id"]).toBe("https://kantorei.net/#organization");
+      expect(schema.publisher["@id"]).toBe("https://kantoreimn.org/#organization");
     });
   });
 
@@ -134,7 +134,7 @@ describe("SEO & Entity Disambiguation Architecture", () => {
         },
       ];
 
-      const schemas = buildConcertEventSchemas(mockConcerts, "https://kantorei.net", mockConfig);
+      const schemas = buildConcertEventSchemas(mockConcerts, "https://kantoreimn.org", mockConfig);
 
       expect(schemas.length).toBe(2);
 
@@ -166,14 +166,14 @@ describe("SEO & Entity Disambiguation Architecture", () => {
         },
       ];
 
-      const schemas = buildConcertEventSchemas(draftConcerts, "https://kantorei.net", mockConfig);
+      const schemas = buildConcertEventSchemas(draftConcerts, "https://kantoreimn.org", mockConfig);
       expect(schemas.length).toBe(0);
     });
   });
 
   describe("buildAuditionFaqSchema", () => {
     it("answers core queries prospective singers and audiences search for", () => {
-      const faq = buildAuditionFaqSchema("Kantorei", "https://kantorei.net", mockConfig);
+      const faq = buildAuditionFaqSchema("Kantorei", "https://kantoreimn.org", mockConfig);
       const entities = faq.mainEntity as Array<{
         name: string;
         acceptedAnswer?: { text?: string };
@@ -196,7 +196,7 @@ describe("SEO & Entity Disambiguation Architecture", () => {
         q.name.includes("distinct from other choirs")
       );
       expect(disambiguationAnswer).toBeDefined();
-      expect(disambiguationAnswer?.acceptedAnswer?.text).toContain("kantorei.net");
+      expect(disambiguationAnswer?.acceptedAnswer?.text).toContain("kantoreimn.org");
       expect(disambiguationAnswer?.acceptedAnswer?.text).toContain("kantorei.org");
       expect(disambiguationAnswer?.acceptedAnswer?.text).toContain("Denver, Colorado");
     });
@@ -209,15 +209,15 @@ describe("SEO & Entity Disambiguation Architecture", () => {
           { name: "Home", path: "/" },
           { name: "Concerts & Tickets", path: "/concerts" },
         ],
-        "https://kantorei.net"
+        "https://kantoreimn.org"
       );
 
       expect(breadcrumbs["@type"]).toBe("BreadcrumbList");
       expect(breadcrumbs.itemListElement).toHaveLength(2);
       expect(breadcrumbs.itemListElement[0]?.position).toBe(1);
-      expect(breadcrumbs.itemListElement[0]?.item).toBe("https://kantorei.net/");
+      expect(breadcrumbs.itemListElement[0]?.item).toBe("https://kantoreimn.org/");
       expect(breadcrumbs.itemListElement[1]?.position).toBe(2);
-      expect(breadcrumbs.itemListElement[1]?.item).toBe("https://kantorei.net/concerts");
+      expect(breadcrumbs.itemListElement[1]?.item).toBe("https://kantoreimn.org/concerts");
     });
   });
 
@@ -234,7 +234,7 @@ describe("SEO & Entity Disambiguation Architecture", () => {
       expect(content).toContain("Allow: /sitemap.xml");
       expect(content).toContain("Disallow: /portal/");
       expect(content).toContain("Disallow: /api/");
-      expect(content).toContain("Sitemap: https://kantorei.net/sitemap.xml");
+      expect(content).toContain("Sitemap: https://kantoreimn.org/sitemap.xml");
     });
   });
 
@@ -246,12 +246,12 @@ describe("SEO & Entity Disambiguation Architecture", () => {
       expect(response.status).toBe(200);
       expect(response.headers.get("Content-Type")).toContain("application/xml");
       const xml = await response.text();
-      expect(xml).toContain("https://kantorei.net/");
-      expect(xml).toContain("https://kantorei.net/concerts");
-      expect(xml).toContain("https://kantorei.net/auditions");
-      expect(xml).toContain("https://kantorei.net/about");
-      expect(xml).toContain("https://kantorei.net/media");
-      expect(xml).toContain("https://kantorei.net/support");
+      expect(xml).toContain("https://kantoreimn.org/");
+      expect(xml).toContain("https://kantoreimn.org/concerts");
+      expect(xml).toContain("https://kantoreimn.org/auditions");
+      expect(xml).toContain("https://kantoreimn.org/about");
+      expect(xml).toContain("https://kantoreimn.org/media");
+      expect(xml).toContain("https://kantoreimn.org/support");
     });
   });
 
@@ -261,7 +261,7 @@ describe("SEO & Entity Disambiguation Architecture", () => {
       expect(DEFAULT_SEO_KEYWORDS).toContain("best choirs in the twin cities");
       expect(DEFAULT_SEO_KEYWORDS).toContain("Christmas concerts twin cities");
       expect(DEFAULT_SEO_KEYWORDS).toContain("choir auditions twin cities");
-      expect(DEFAULT_SEO_KEYWORDS).toContain("kantorei net");
+      expect(DEFAULT_SEO_KEYWORDS).toContain("kantoreimn.org");
     });
   });
 });

@@ -22,8 +22,9 @@ Non-technical board members, librarians, and section leaders operate the entire 
    - `providers/google/`: Service Account RS256 JWT + Sheets/Drive REST client (`client.ts` with `valueInputOption=RAW` and formula-injection sanitization), Google OAuth PKCE (`oauth.ts`), Shared Drive repertoire & docs (`drive-repertoire.ts`, `drive-docs.ts`, `drive-authz.ts`), sheet readers (`sheets-config.ts`, `sheets-operations.ts`, `sheets-public.ts`, `sheets-warnings.ts`), primary-key safe mutations (`mutations-attendance.ts`, `mutations-roster-schedule.ts`, `mutations-seating-bulletin.ts`), Google Calendar sync (`calendar.ts`), workspace link builders (`workspace-links.ts`), and local-dev sandbox fixtures (`demo-*.ts`).
    - `providers/email/`: Resend REST transport (`email-transport.ts`), absence/late alerts (`email-absences.ts`), OTP & welcome emails (`email-auth-welcome.ts`), and audition notifications (`email-auditions.ts`).
    - `providers/tickettailor/`: Ticket Tailor `/v1/events` fetcher (`tickettailor-api.ts`) and checkout/partner URL resolver (`tickettailor-urls.ts`).
-   - `providers/mailerlite.ts`: MailerLite v2 subscriber sync with group auto-discovery and self-healing `source` custom field.
-   - `providers/media.ts`: Zero-quota YouTube Atom RSS feed + Instagram showcase fetcher.
+   - `providers/mailerlite.ts`, `providers/mailchimp.ts`, `providers/newsletter.ts`: Dual-provider newsletter router supporting Mailchimp Marketing API v3 (active) and MailerLite v2 (post-migration target) with automatic audience/group discovery.
+   - `providers/media.ts`: Zero-quota YouTube Atom RSS feed fetcher.
+   - `providers/instagram.ts`: Official Instagram API media fetcher (`graph.instagram.com` / `graph.facebook.com`, 30-min edge cache) with `Config.Instagram_Posts` and curated shortcode fallback.
 4. **`src/lib/{auth,cache,env,fetch-with-timeout,offline-queue}.ts` (Runtime Primitives):**
    Environment policy & tier resolution (`env.ts`), Cloudflare Cache API (`caches.default`) with local dev Map fallback and tag invalidation (`cache.ts`), stateless JWT sessions/OTP + route guards (`auth.ts`), and browser offline mutation queue (`offline-queue.ts`).
 5. **`src/middleware.ts`, `src/pages/**`, `src/components/**`:**

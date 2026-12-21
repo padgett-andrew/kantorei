@@ -21,6 +21,12 @@ const DISALLOWED_SHEET_SECRET_KEYS = new Set([
   "auth_secret",
   "google_private_key",
   "google_oauth_client_secret",
+  "instagram_access_token",
+  "instagram_token",
+  "instagram_app_secret",
+  "mailchimp_api_key",
+  "mailchimp_key",
+  "mailchimp_token",
 ]);
 
 function buildDefaultPortalConfig(envRepertoireFolder: string): PortalConfig {
@@ -111,6 +117,7 @@ const KNOWN_CONFIG_KEYS = new Set([
   "Notify_All_Admins_On_Absence",
   "MailerLite_Group_ID",
   "MailerLite_TT_Group_ID",
+  "Mailchimp_Audience_ID",
   "Portal_From_Email",
   "PORTAL_FROM_EMAIL",
   "Sandbox_Override_Email",
