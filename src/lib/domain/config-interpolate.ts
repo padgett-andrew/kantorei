@@ -122,9 +122,9 @@ function sanitizeRichTextUrl(rawUrl: string): string | null {
   if (trimmed.startsWith("/")) {
     if (trimmed.startsWith("//") || trimmed.includes("\\")) return null;
     try {
-      const parsed = new URL(trimmed, "https://kantorei.net");
+      const parsed = new URL(trimmed, "https://kantoreimn.org");
       if (
-        parsed.origin !== "https://kantorei.net" ||
+        parsed.origin !== "https://kantoreimn.org" ||
         !parsed.pathname.startsWith("/") ||
         parsed.pathname.startsWith("//")
       ) {

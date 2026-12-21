@@ -62,7 +62,7 @@ export default function BotSetupModal({ onClose }: Props) {
               <code className="font-mono text-xs">subject</code>,{" "}
               <code className="font-mono text-xs">text</code>) to{" "}
               <code className="rounded-xs bg-[#f5efe8] px-1.5 py-0.5 font-mono text-xs text-navy-950">
-                https://kantorei.net/api/webhooks/incoming-email
+                https://kantoreimn.org/api/webhooks/incoming-email
               </code>{" "}
               with header{" "}
               <code className="font-mono text-xs">x-kantorei-bot-secret: YOUR_SECRET</code>.

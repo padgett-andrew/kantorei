@@ -30,6 +30,7 @@
     "verify:google": "node scripts/verify-google.mjs",
     "verify:resend": "node scripts/verify-resend.mjs",
     "verify:mailerlite": "node scripts/verify-mailerlite.mjs",
+    "verify:instagram": "node scripts/verify-instagram.mjs",
     "deploy:secrets": "node scripts/sync-cloudflare-secrets.mjs",
     "cf:dry-run": "npm run build && npx --no-install wrangler deploy --dry-run",
     "verify:fast": "npm run lint && npm run typecheck && npm run check:standards && npm run check:dead-code && npm run check:deps && npm test",

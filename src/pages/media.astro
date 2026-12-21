@@ -4,7 +4,7 @@ import InstagramGallery from '../components/public/InstagramGallery';
 import MediaGallery from '../components/public/MediaGallery';
 import { getPortalConfig } from '../lib/providers/google/sheets-config';
 import { getMedia } from '../lib/providers/google/sheets-public';
-import { getInstagramShowcase } from '../lib/providers/media';
+import { getInstagramShowcase } from '../lib/providers/instagram';
 import { getSiteUrl, buildBreadcrumbsSchema } from '../lib/domain/seo';
 
 const [config, mediaItems] = await Promise.all([
@@ -12,7 +12,7 @@ const [config, mediaItems] = await Promise.all([
   getMedia(Astro.locals),
 ]);
 
-const instagramShowcase = await getInstagramShowcase(config);
+const instagramShowcase = await getInstagramShowcase(config, Astro.locals);
 
 const choirName = config.Choir_Name || 'Kantorei';
 const conductorName = config.Conductor_Name || 'our Artistic Director';

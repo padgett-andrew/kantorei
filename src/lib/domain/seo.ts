@@ -6,7 +6,7 @@ import { getEnv } from "../env";
  */
 export function getSiteUrl(locals?: App.Locals): string {
   const envUrl = getEnv("PUBLIC_SITE_URL", locals);
-  const raw = envUrl && envUrl.trim() !== "" ? envUrl.trim() : "https://kantorei.net";
+  const raw = envUrl && envUrl.trim() !== "" ? envUrl.trim() : "https://kantoreimn.org";
   return raw.replace(/\/+$/, "");
 }
 
@@ -47,13 +47,13 @@ export const DEFAULT_SEO_KEYWORDS = [
   "sing in choir twin cities",
   "kantorei minnesota",
   "kantorei twin cities",
-  "kantorei net",
+  "kantoreimn.org",
 ].join(", ");
 
 /**
  * Builds canonical Schema.org MusicGroup / PerformingGroup / NGO structured data.
  * Crucially provides unambiguous entity signals (geography, founding year, founder,
- * director, sameAs handles) to distinguish Kantorei (MN, kantorei.net) from
+ * director, sameAs handles) to distinguish Kantorei (MN, kantoreimn.org) from
  * Kantorei (CO, kantorei.org).
  */
 export function buildMusicGroupSchema(config: PortalConfig, siteUrl: string) {
@@ -299,7 +299,7 @@ export function buildConcertEventSchemas(
  */
 export function buildAuditionFaqSchema(
   choirName: string = "Kantorei",
-  siteUrl: string = "https://kantorei.net",
+  siteUrl: string = "https://kantoreimn.org",
   config?: PortalConfig
 ) {
   const contactEmail = config?.Contact_Email || "info@kantorei.net";

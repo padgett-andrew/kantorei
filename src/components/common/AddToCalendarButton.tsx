@@ -26,7 +26,7 @@ const FIXED_NAVBAR_CLEARANCE_PX = 84;
 
 export default function AddToCalendarButton({
   title,
-  description = "Concert performance by Kantorei choral ensemble. Details & tickets: https://kantorei.net/concerts",
+  description = "Concert performance by Kantorei choral ensemble. Details & tickets: https://kantoreimn.org/concerts",
   location,
   venueName,
   venueAddress,

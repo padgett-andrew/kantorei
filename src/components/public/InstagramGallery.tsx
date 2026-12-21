@@ -1,4 +1,4 @@
-import { ExternalLink, Eye, EyeOff } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, Layers, Play } from "lucide-react";
 import { useState } from "react";
 import type { InstagramPostCard } from "../../types/public";
 
@@ -9,24 +9,50 @@ interface Props {
   posts: InstagramPostCard[];
 }
 
+function formatPostDate(timestamp?: string): string | null {
+  if (!timestamp) return null;
+  const parsed = new Date(timestamp);
+  if (Number.isNaN(parsed.getTime())) return null;
+  try {
+    return parsed.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "America/Chicago",
+    });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Accessible, zero-crash Instagram showcase gallery.
- * Renders clean editorial preview cards linking directly to Instagram on initial load
- * (zero eager `instagram.com/embed.js` scripts or auto-mounted cross-origin iframes),
- * with an opt-in click-to-load embed preview per card.
+ * Displays live Instagram thumbnails, captions, and publish dates when available from the
+ * official Instagram API (zero eager `instagram.com/embed.js` scripts or auto-mounted iframes),
+ * falling back to clean editorial preview cards with an opt-in click-to-load embed preview.
  */
 export default function InstagramGallery({ choirName, handle, profileUrl, posts }: Props) {
   const [loadedIds, setLoadedIds] = useState<Record<string, boolean>>({});
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   function toggleEmbed(id: string) {
     setLoadedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+
+  function markImageFailed(id: string) {
+    setFailedImages((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
   }
 
   return (
     <div className="grid gap-6 sm:gap-8 md:grid-cols-2 lg:grid-cols-3 items-start">
       {posts.map((post, idx) => {
         const isLoaded = Boolean(loadedIds[post.id]);
-        const postNumber = idx + 1;
+        const hasLiveImage = Boolean(post.imageUrl && !failedImages[post.id]);
+        const formattedDate = formatPostDate(post.timestamp);
+        const postLabel = formattedDate ?? `post ${idx + 1}`;
+        const imageAlt = post.caption
+          ? post.caption.slice(0, 140)
+          : `${choirName} on Instagram (${handle})`;
 
         return (
           <article
@@ -48,20 +74,60 @@ export default function InstagramGallery({ choirName, handle, profileUrl, posts 
                 </span>
                 <span>{handle}</span>
               </a>
-              <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700">
-                Post {postNumber}
-              </span>
+              {formattedDate && (
+                <time
+                  dateTime={post.timestamp}
+                  className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700"
+                >
+                  {formattedDate}
+                </time>
+              )}
             </div>
 
             {isLoaded ? (
               <div className="w-full bg-white">
                 <iframe
                   src={post.embedUrl}
-                  title={`Instagram post ${postNumber} from ${handle}`}
+                  title={`Instagram ${postLabel} from ${handle}`}
                   loading="lazy"
                   allow="encrypted-media"
                   className="kantorei-ig-frame block w-full border-0"
                 />
+              </div>
+            ) : hasLiveImage && post.imageUrl ? (
+              <div className="flex flex-col bg-white">
+                <a
+                  href={post.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group relative block aspect-square w-full overflow-hidden bg-navy-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-copper-600"
+                >
+                  <img
+                    src={post.imageUrl}
+                    alt={imageAlt}
+                    loading="lazy"
+                    decoding="async"
+                    onError={() => markImageFailed(post.id)}
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                  />
+                  {post.mediaType === "VIDEO" && (
+                    <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-navy-950/85 px-2.5 py-1 text-[11px] font-semibold text-white">
+                      <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                      <span>Reel</span>
+                    </span>
+                  )}
+                  {post.mediaType === "CAROUSEL_ALBUM" && (
+                    <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-navy-950/85 px-2.5 py-1 text-[11px] font-semibold text-white">
+                      <Layers className="h-3 w-3" aria-hidden="true" />
+                      <span>Album</span>
+                    </span>
+                  )}
+                </a>
+                {post.caption && (
+                  <p className="line-clamp-3 px-4 pt-3.5 text-sm leading-relaxed text-stone-700">
+                    {post.caption}
+                  </p>
+                )}
               </div>
             ) : (
               <div className="relative flex aspect-[4/3] w-full flex-col items-center justify-center overflow-hidden bg-navy-950 px-6 text-center text-ivory-50">
@@ -73,10 +139,12 @@ export default function InstagramGallery({ choirName, handle, profileUrl, posts 
                     </svg>
                   </span>
                   <p className="font-editorial text-2xl font-semibold text-white">
-                    {choirName} Moment #{postNumber}
+                    {choirName} on Instagram
                   </p>
                   <p className="text-xs leading-relaxed text-ivory-100">
-                    Rehearsal glimpses, concert highlights, and stories from {handle}.
+                    {post.caption
+                      ? post.caption.slice(0, 120)
+                      : `Rehearsal glimpses, concert highlights, and stories from ${handle}.`}
                   </p>
                 </div>
               </div>

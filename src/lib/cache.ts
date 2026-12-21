@@ -8,7 +8,6 @@ export type CacheTag =
   | "concerts"
   | "tickettailor_events"
   | "youtube_media"
-  | "instagram_shortcodes"
   | "instagram_media"
   | "media"
   | "config"
@@ -134,7 +133,7 @@ export function resolveCacheOrigin(originOrLocals?: string | App.Locals): string
     normalizeOrigin(explicit) ||
     normalizeOrigin(getEnv("PUBLIC_SITE_URL", locals)) ||
     normalizeOrigin(locals?.requestOrigin) ||
-    "https://kantorei.net"
+    "https://kantoreimn.org"
   );
 }
 

@@ -32,9 +32,9 @@ export function sanitizeNextPath(raw?: string | null, fallback = "/portal"): str
   if (!/^\/(?!\/)/.test(trimmed)) return fallback;
 
   try {
-    const parsed = new URL(trimmed, "https://kantorei.net");
+    const parsed = new URL(trimmed, "https://kantoreimn.org");
     if (
-      parsed.origin !== "https://kantorei.net" ||
+      parsed.origin !== "https://kantoreimn.org" ||
       !parsed.pathname.startsWith("/") ||
       parsed.pathname.startsWith("//")
     ) {
