@@ -32,9 +32,9 @@ describe("Mailchimp provider & unified newsletter router", () => {
 
   describe("extractMailchimpDatacenter & resolveMailchimpPingUrl", () => {
     it("extracts datacenter suffix and builds ping URL", () => {
-      expect(extractMailchimpDatacenter("abc1234567890-us21")).toBe("us21");
+      expect(extractMailchimpDatacenter("EXAMPLE_MAILCHIMP_KEY-us21")).toBe("us21");
       expect(extractMailchimpDatacenter("invalid-key-without-dc")).toBeNull();
-      expect(resolveMailchimpPingUrl("abc1234567890-us14")).toBe(
+      expect(resolveMailchimpPingUrl("EXAMPLE_MAILCHIMP_KEY-us14")).toBe(
         "https://us14.api.mailchimp.com/3.0/ping"
       );
       expect(resolveMailchimpPingUrl("DEMO")).toBeNull();
@@ -57,7 +57,7 @@ describe("Mailchimp provider & unified newsletter router", () => {
           source: "Home_Page",
         },
         makeLocals({
-          MAILCHIMP_API_KEY: "testkey1234567890-us21",
+          MAILCHIMP_API_KEY: "EXAMPLE_MAILCHIMP_KEY-us21",
           MAILCHIMP_AUDIENCE_ID: "aud_98765",
         })
       );
@@ -94,7 +94,7 @@ describe("Mailchimp provider & unified newsletter router", () => {
       const res = await addSubscriberToMailchimp(
         { email: "patron@example.com", source: "Footer" },
         makeLocals({
-          MAILCHIMP_API_KEY: "testkey1234567890-us21",
+          MAILCHIMP_API_KEY: "EXAMPLE_MAILCHIMP_KEY-us21",
           MAILCHIMP_AUDIENCE_ID: "aud_98765",
         })
       );
@@ -126,7 +126,7 @@ describe("Mailchimp provider & unified newsletter router", () => {
 
       const res = await addSubscriberToMailchimp(
         { email: "singer@example.com", name: "Elena" },
-        makeLocals({ MAILCHIMP_API_KEY: "testkey1234567890-us19" })
+        makeLocals({ MAILCHIMP_API_KEY: "EXAMPLE_MAILCHIMP_KEY-us19" })
       );
 
       expect(res.success).toBe(true);
@@ -157,7 +157,7 @@ describe("Mailchimp provider & unified newsletter router", () => {
           }),
         }),
         locals: makeLocals({
-          MAILCHIMP_API_KEY: "testkey1234567890-us21",
+          MAILCHIMP_API_KEY: "EXAMPLE_MAILCHIMP_KEY-us21",
           MAILCHIMP_AUDIENCE_ID: "aud_friends",
         }),
       } as unknown as Parameters<typeof subscribePost>[0]);
@@ -178,9 +178,9 @@ describe("Mailchimp provider & unified newsletter router", () => {
       const res = await addNewsletterSubscriber(
         { email: "migrated@example.com", name: "Alex" },
         makeLocals({
-          MAILERLITE_API_KEY: "ml_live_token_example",
+          MAILERLITE_API_KEY: "EXAMPLE_MAILERLITE_TOKEN",
           MAILERLITE_GROUP_ID: "1234567890",
-          MAILCHIMP_API_KEY: "testkey1234567890-us21",
+          MAILCHIMP_API_KEY: "EXAMPLE_MAILCHIMP_KEY-us21",
           MAILCHIMP_AUDIENCE_ID: "aud_friends",
         })
       );

@@ -21,13 +21,15 @@ import { getPortalConfigWithWarnings } from "../src/lib/providers/google/sheets-
 import { getInstagramShowcase, resolveInstagramApiTarget } from "../src/lib/providers/instagram";
 import { clearHealthCheckCache, GET as healthGet } from "../src/pages/api/health";
 
+const PROD_TEST_SECRET = "test-secret-".repeat(4);
+
 function makeLocals(envOverrides: Record<string, string | undefined> = {}): App.Locals {
   return {
-    requestOrigin: "https://kantorei.net",
+    requestOrigin: "https://kantoreimn.org",
     runtime: {
       env: {
         ENVIRONMENT: "production",
-        AUTH_SECRET: "a-very-strong-32-byte-production-secret-key-for-tests",
+        AUTH_SECRET: PROD_TEST_SECRET,
         GOOGLE_SHEET_ID: "1LiveSheetIdExample123456",
         GOOGLE_SERVICE_ACCOUNT_EMAIL: "bot@example.iam.gserviceaccount.com",
         GOOGLE_PRIVATE_KEY: "FAKE_KEY",
@@ -56,20 +58,20 @@ describe("Official Instagram API integration", () => {
 
     it("uses graph.instagram.com for Instagram Login tokens (IG...)", () => {
       const target = resolveInstagramApiTarget(
-        makeLocals({ INSTAGRAM_ACCESS_TOKEN: "IGAA_test_token_123" })
+        makeLocals({ INSTAGRAM_ACCESS_TOKEN: "IG_EXAMPLE_LOGIN_TOKEN" })
       );
       expect(target).toEqual({
         mode: "instagram_login",
         mediaEndpoint: "https://graph.instagram.com/me/media",
         profileEndpoint: "https://graph.instagram.com/me",
-        token: "IGAA_test_token_123",
+        token: "IG_EXAMPLE_LOGIN_TOKEN",
       });
     });
 
     it("uses graph.facebook.com when both a System User token and INSTAGRAM_USER_ID are set", () => {
       const target = resolveInstagramApiTarget(
         makeLocals({
-          INSTAGRAM_ACCESS_TOKEN: "EAA_system_user_token_456",
+          INSTAGRAM_ACCESS_TOKEN: "EAA_EXAMPLE_SYSTEM_TOKEN",
           INSTAGRAM_USER_ID: "17841400123456789",
         })
       );
@@ -77,14 +79,14 @@ describe("Official Instagram API integration", () => {
         mode: "facebook_graph",
         mediaEndpoint: "https://graph.facebook.com/v22.0/17841400123456789/media",
         profileEndpoint: "https://graph.facebook.com/v22.0/17841400123456789",
-        token: "EAA_system_user_token_456",
+        token: "EAA_EXAMPLE_SYSTEM_TOKEN",
       });
     });
   });
 
   describe("getInstagramShowcase", () => {
     it("fetches live IMAGE, VIDEO (thumbnail_url), and CAROUSEL_ALBUM posts via Instagram Login API and caches them", async () => {
-      const locals = makeLocals({ INSTAGRAM_ACCESS_TOKEN: "IGAA_live_token" });
+      const locals = makeLocals({ INSTAGRAM_ACCESS_TOKEN: "IG_EXAMPLE_LIVE_TOKEN" });
       const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -127,7 +129,7 @@ describe("Official Instagram API integration", () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const calledUrl = new URL(String(fetchSpy.mock.calls[0]?.[0]));
       expect(calledUrl.origin + calledUrl.pathname).toBe("https://graph.instagram.com/me/media");
-      expect(calledUrl.searchParams.get("access_token")).toBe("IGAA_live_token");
+      expect(calledUrl.searchParams.get("access_token")).toBe("IG_EXAMPLE_LIVE_TOKEN");
 
       expect(showcase.handle).toBe("@kantorei_mn");
       expect(showcase.posts).toHaveLength(3);
@@ -159,7 +161,7 @@ describe("Official Instagram API integration", () => {
     });
 
     it("falls back cleanly to Config.Instagram_Posts on token expiry without poisoning cache", async () => {
-      const locals = makeLocals({ INSTAGRAM_ACCESS_TOKEN: "IGAA_expired_token" });
+      const locals = makeLocals({ INSTAGRAM_ACCESS_TOKEN: "IG_EXAMPLE_EXPIRED_TOKEN" });
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const fetchSpy = vi
         .spyOn(globalThis, "fetch")
@@ -200,7 +202,7 @@ describe("Official Instagram API integration", () => {
       expect(fallbackShowcase.posts[0]?.shortcode).toBe("SheetFallback1");
       // Ensure token is never leaked in warning logs
       const loggedText = warnSpy.mock.calls.flat().join(" ");
-      expect(loggedText).not.toContain("IGAA_expired_token");
+      expect(loggedText).not.toContain("IG_EXAMPLE_EXPIRED_TOKEN");
 
       // Subsequent call retries (cache was not poisoned) and succeeds with live data
       const recoveredShowcase = await getInstagramShowcase(
@@ -225,7 +227,7 @@ describe("Official Instagram API integration", () => {
       const locals = makeLocals();
       sheetMocks.readSheetValues.mockResolvedValueOnce([
         ["Choir_Name", "Kantorei"],
-        ["Instagram_Access_Token", "IGAA_should_never_be_in_sheet"],
+        ["Instagram_Access_Token", "IG_EXAMPLE_SHEET_REJECTED"],
       ]);
 
       const { config, warnings } = await getPortalConfigWithWarnings(locals);
@@ -234,7 +236,7 @@ describe("Official Instagram API integration", () => {
     });
 
     it("reports degraded in /api/health when INSTAGRAM_ACCESS_TOKEN is expired without leaking the secret", async () => {
-      const secretToken = "IGAA_super_secret_health_token";
+      const secretToken = "IG_EXAMPLE_HEALTH_TOKEN";
       const locals = makeLocals({ INSTAGRAM_ACCESS_TOKEN: secretToken });
       sheetMocks.getGoogleAccessToken.mockResolvedValueOnce("google-token");
       vi.spyOn(console, "error").mockImplementation(() => undefined);
