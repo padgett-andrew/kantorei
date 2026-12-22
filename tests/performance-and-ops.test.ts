@@ -161,6 +161,13 @@ describe("Part D — Performance, Edge Polish, Operational Readiness & CMS Compl
       const loginPageSrc = fs.readFileSync(path.join(rootDir, "src/pages/login.astro"), "utf8");
       expect(loginPageSrc).toContain("solidNavbar={true}");
 
+      const navbarSrc = fs.readFileSync(
+        path.join(rootDir, "src/components/public/Navbar.astro"),
+        "utf8"
+      );
+      expect(navbarSrc).toContain("bg-[#0B131E]/85");
+      expect(navbarSrc).not.toContain("transition-all duration-300");
+
       const lglSrc = fs.readFileSync(
         path.join(rootDir, "src/components/public/LGLFormEmbed.tsx"),
         "utf8"

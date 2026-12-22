@@ -33,7 +33,7 @@ const navLinks = [
   id="site-header"
   data-solid={solid ? 'true' : undefined}
   class:list={[
-    'fixed top-0 inset-x-0 z-50 transition-all duration-300 border-b text-white',
+    'fixed top-0 inset-x-0 z-50 transition-shadow duration-200 border-b text-white',
     solid
       ? 'border-white/10 bg-[#0B131E] shadow-md'
       : 'border-transparent bg-transparent',
@@ -130,7 +130,7 @@ const navLinks = [
     <!-- Editorial Minimal Mobile Menu Toggle -->
     <details id="mobile-nav-details" class="group/menu relative md:hidden">
       <summary
-        class="flex min-h-[44px] min-w-[44px] cursor-pointer list-none items-center gap-2 border-0 bg-transparent px-2.5 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-ivory-100 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-300/70 rounded-sm select-none"
+        class="flex min-h-[44px] min-w-[44px] cursor-pointer list-none items-center gap-2 border-0 bg-[#0B131E]/85 px-2.5 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-ivory-100 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-300/70 rounded-md select-none"
         aria-label="Toggle navigation menu"
       >
         <span>MENU</span>
