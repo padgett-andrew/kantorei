@@ -1,3 +1,4 @@
+import { env as workerEnv } from "cloudflare:workers";
 import { z } from "zod";
 
 const EnvironmentModeSchema = z.enum(["development", "preview", "production"]);
@@ -81,14 +82,20 @@ export type KnownEnvKey = (typeof KNOWN_ENV_KEYS)[number] | (string & {});
 export const DEV_AUTH_SECRET_FALLBACK = "kantorei-dev-fallback-secret-key-32chars";
 
 /**
- * Reads an environment variable seamlessly across Cloudflare Workers runtime
- * (`locals.runtime.env`), Astro/Vite `import.meta.env`, and Node `process.env`.
+ * Reads an environment variable seamlessly across per-request test overrides (`locals.env`),
+ * Cloudflare Workers runtime (`cloudflare:workers` `env`), Astro/Vite `import.meta.env`,
+ * and Node `process.env`.
  */
 export function getEnv(key: KnownEnvKey, locals?: App.Locals): string {
   function readSingle(k: string): string {
-    const runtimeVal = locals?.runtime?.env?.[k];
-    if (typeof runtimeVal === "string" && runtimeVal.length > 0) {
-      return runtimeVal;
+    const localVal = locals?.env?.[k];
+    if (typeof localVal === "string" && localVal.length > 0) {
+      return localVal;
+    }
+
+    const cfVal = (workerEnv as Record<string, unknown> | undefined)?.[k];
+    if (typeof cfVal === "string" && cfVal.length > 0) {
+      return cfVal;
     }
 
     const metaEnv = (import.meta as unknown as { env?: Record<string, unknown> }).env;

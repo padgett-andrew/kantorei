@@ -11,11 +11,9 @@ import { POST as subscribePost } from "../src/pages/api/subscribe";
 function makeLocals(envOverrides: Record<string, string | undefined> = {}): App.Locals {
   return {
     requestOrigin: "https://kantoreimn.org",
-    runtime: {
-      env: {
-        ENVIRONMENT: "production",
-        ...envOverrides,
-      },
+    env: {
+      ENVIRONMENT: "production",
+      ...envOverrides,
     },
   } as unknown as App.Locals;
 }

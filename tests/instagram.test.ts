@@ -26,15 +26,13 @@ const PROD_TEST_SECRET = "test-secret-".repeat(4);
 function makeLocals(envOverrides: Record<string, string | undefined> = {}): App.Locals {
   return {
     requestOrigin: "https://kantoreimn.org",
-    runtime: {
-      env: {
-        ENVIRONMENT: "production",
-        AUTH_SECRET: PROD_TEST_SECRET,
-        GOOGLE_SHEET_ID: "1LiveSheetIdExample123456",
-        GOOGLE_SERVICE_ACCOUNT_EMAIL: "bot@example.iam.gserviceaccount.com",
-        GOOGLE_PRIVATE_KEY: "FAKE_KEY",
-        ...envOverrides,
-      },
+    env: {
+      ENVIRONMENT: "production",
+      AUTH_SECRET: PROD_TEST_SECRET,
+      GOOGLE_SHEET_ID: "1LiveSheetIdExample123456",
+      GOOGLE_SERVICE_ACCOUNT_EMAIL: "bot@example.iam.gserviceaccount.com",
+      GOOGLE_PRIVATE_KEY: "FAKE_KEY",
+      ...envOverrides,
     },
   } as unknown as App.Locals;
 }

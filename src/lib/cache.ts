@@ -95,7 +95,7 @@ function isCacheOptions(
 }
 
 function bindWaitUntil(locals?: App.Locals): WaitUntilFn | undefined {
-  const ctx = locals?.runtime?.ctx;
+  const ctx = locals?.cfContext;
   return ctx && typeof ctx.waitUntil === "function" ? ctx.waitUntil.bind(ctx) : undefined;
 }
 

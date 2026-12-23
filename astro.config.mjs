@@ -12,14 +12,10 @@ export default defineConfig({
     port: 4321,
   },
   output: "server",
-  // Zero-database stateless auth uses jose JWT cookies; driver: 'memory' prevents @astrojs/cloudflare from demanding a KV 'SESSION' binding
-  session: {
-    driver: "memory",
-  },
+  compressHTML: true,
+  // Zero-database stateless auth uses jose JWT cookies; session: false prevents @astrojs/cloudflare from demanding a KV 'SESSION' binding
+  session: false,
   adapter: cloudflare({
-    platformProxy: {
-      enabled: true,
-    },
     imageService: "passthrough",
   }),
   prefetch: {
@@ -40,6 +36,9 @@ export default defineConfig({
         "clsx",
         "tailwind-merge",
       ],
+    },
+    build: {
+      cssTarget: ["chrome111", "edge111", "firefox114", "safari16.4", "ios16.4"],
     },
     resolve: {
       alias: isProd

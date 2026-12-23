@@ -47,7 +47,7 @@ const ACTIVE_SINGER: Singer = {
 
 function makeLocals(env: Record<string, string | undefined> = {}): App.Locals {
   return {
-    runtime: { env },
+    env,
   } as unknown as App.Locals;
 }
 

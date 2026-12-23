@@ -26,7 +26,7 @@ function makeLocals(
 ): App.Locals {
   return {
     ...(requestOrigin ? { requestOrigin } : {}),
-    runtime: { env },
+    env,
   } as unknown as App.Locals;
 }
 

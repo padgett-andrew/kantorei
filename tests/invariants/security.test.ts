@@ -125,7 +125,7 @@ function createMockCookies(initial: Record<string, string> = {}) {
 
 function makeLocals(env: Record<string, string | undefined> = {}, singer?: Singer): App.Locals {
   return {
-    runtime: { env },
+    env,
     ...(singer ? { singer } : {}),
   } as unknown as App.Locals;
 }

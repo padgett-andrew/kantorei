@@ -2,7 +2,7 @@
 
 A unified, zero-maintenance **Public Marketing Website + Authenticated Singer Portal** built for [Kantorei](https://kantorei.net) (501(c)(3) choral ensemble in Minnesota).
 
-Hosted on **Cloudflare Workers** (`Astro 5 + React 19 + Tailwind CSS v4`), powered entirely by a **Choir Google Sheet** and **Google Drive Shared Folder** with zero SQL/NoSQL databases to manage or pay for.
+Hosted on **Cloudflare Workers** (`Astro 7 + React 19 + Tailwind CSS v4`), powered entirely by a **Choir Google Sheet** and **Google Drive Shared Folder** with zero SQL/NoSQL databases to manage or pay for.
 
 ---
 
@@ -62,7 +62,7 @@ Open **`http://localhost:4321`**:
 
 ```bash
 # Development & Verification
-npm run dev              # Starts Astro 5 dev server with HMR at http://localhost:4321
+npm run dev              # Starts Astro 7 dev server with HMR at http://localhost:4321
 npm run verify:fast      # Runs lint, typecheck, check:sizes, and unit/invariant tests
 npm run verify           # Full CI parity: verify:fast + production build & wrangler dry-run
 npm run preview          # Runs local Cloudflare Workers preview via wrangler dev

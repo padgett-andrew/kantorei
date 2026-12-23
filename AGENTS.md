@@ -1,6 +1,6 @@
 # Repository Engineering Standards (`AGENTS.md`)
 
-**Kantorei** is the Twin Cities choral ensemble's public website and authenticated Singer Portal (`Astro 5` SSR + `React 19` islands + `Tailwind CSS v4` on Cloudflare Workers). Brand palette is light-only Navy / Copper / Ivory (`src/styles/global.css`).
+**Kantorei** is the Twin Cities choral ensemble's public website and authenticated Singer Portal (`Astro 7` SSR + `React 19` islands + `Tailwind CSS v4` on Cloudflare Workers). Brand palette is light-only Navy / Copper / Ivory (`src/styles/global.css`).
 
 ## Architecture & Reference Pointers
 - **Map:** [`ARCHITECTURE.md`](./ARCHITECTURE.md) and [`docs/adr/0001-sheets-cms-and-edge-auth.md`](./docs/adr/0001-sheets-cms-and-edge-auth.md)

@@ -1,15 +1,17 @@
 /// <reference path="../.astro/types.d.ts" />
 
-import type { Singer } from "./types/portal";
+declare module "cloudflare:workers" {
+  export const env: Record<string, unknown>;
+}
 
-type CloudflareRuntime = import("@astrojs/cloudflare").Runtime<Record<string, string | undefined>>;
+type CloudflareRuntime = import("@astrojs/cloudflare").Runtime;
 
-declare global {
-  namespace App {
-    interface Locals extends CloudflareRuntime {
-      singer?: Singer;
-      isDevPreview?: boolean;
-      requestOrigin?: string;
-    }
+declare namespace App {
+  interface Locals extends CloudflareRuntime {
+    singer?: import("./types/portal").Singer;
+    isDevPreview?: boolean;
+    requestOrigin?: string;
+    /** Optional per-request env override for unit tests outside workerd. */
+    env?: Record<string, string | undefined>;
   }
 }
