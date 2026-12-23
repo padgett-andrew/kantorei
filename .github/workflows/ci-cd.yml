@@ -43,6 +43,8 @@ jobs:
       require-hsts: true
       require-coop: true
       require-permissions-policy: true
+      capture-screenshots: true
+      screenshot-themes: "light"
       axe-paths: "/,/concerts,/auditions,/support,/about,/media,/login"
 
   deploy:
