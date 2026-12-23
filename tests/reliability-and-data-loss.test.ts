@@ -37,15 +37,13 @@ import { POST as auditionSubmitPost } from "../src/pages/api/auditions/submit";
 function makeLiveLocals(overrides: Record<string, string | undefined> = {}): App.Locals {
   return {
     requestOrigin: "https://kantorei.net",
-    runtime: {
-      env: {
-        ENVIRONMENT: "production",
-        GOOGLE_SHEET_ID: "1LiveSheetIdExample123456",
-        GOOGLE_SERVICE_ACCOUNT_EMAIL: "bot@example.iam.gserviceaccount.com",
-        GOOGLE_PRIVATE_KEY: "FAKE_KEY",
-        RESEND_API_KEY: "re_live_test_key",
-        ...overrides,
-      },
+    env: {
+      ENVIRONMENT: "production",
+      GOOGLE_SHEET_ID: "1LiveSheetIdExample123456",
+      GOOGLE_SERVICE_ACCOUNT_EMAIL: "bot@example.iam.gserviceaccount.com",
+      GOOGLE_PRIVATE_KEY: "FAKE_KEY",
+      RESEND_API_KEY: "re_live_test_key",
+      ...overrides,
     },
   } as unknown as App.Locals;
 }
@@ -101,12 +99,10 @@ describe("Part A — Outage Resilience, SWR Cache Integrity & Silent Data-Loss F
 
       const locals = {
         requestOrigin: "https://kantorei.net",
-        runtime: {
-          env: {},
-          ctx: {
-            waitUntil: (p: Promise<unknown>) => {
-              waitUntilCalls.push(p);
-            },
+        env: {},
+        cfContext: {
+          waitUntil: (p: Promise<unknown>) => {
+            waitUntilCalls.push(p);
           },
         },
       } as unknown as App.Locals;

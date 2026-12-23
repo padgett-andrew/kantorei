@@ -37,7 +37,7 @@ const customForbidden = base.forbidden.map((rule) => {
   if (rule.name === 'not-to-unresolvable') {
     return {
       ...rule,
-      to: { ...rule.to, pathNot: ['^astro:'] },
+      to: { ...rule.to, pathNot: ['^astro:', '^cloudflare:'] },
     };
   }
   if (rule.name === 'no-orphans') {

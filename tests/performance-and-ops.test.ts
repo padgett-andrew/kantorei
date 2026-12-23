@@ -68,7 +68,7 @@ describe("Part D — Performance, Edge Polish, Operational Readiness & CMS Compl
   describe("2. Sitemap, Service Worker, Hero LCP & CMS completeness", () => {
     it("emits canonical URLs in /sitemap.xml without invalid #fragment entries", async () => {
       const res = await sitemapGet({
-        locals: { runtime: { env: { PUBLIC_SITE_URL: "https://kantorei.net" } } },
+        locals: { env: { PUBLIC_SITE_URL: "https://kantorei.net" } },
       } as unknown as Parameters<typeof sitemapGet>[0]);
 
       expect(res.status).toBe(200);

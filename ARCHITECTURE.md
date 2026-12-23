@@ -1,6 +1,6 @@
 # Kantorei Architecture Map
 
-Astro 5 (`output: 'server'`, `@astrojs/cloudflare`) + React 19 islands + Tailwind CSS v4 on Cloudflare Workers. Public marketing site + authenticated Singer Portal backed by Google Sheets, Google Drive Shared Drive, Resend, Ticket Tailor, Little Green Light, and MailerLite.
+Astro 7 (`output: 'server'`, `@astrojs/cloudflare`) + React 19 islands + Tailwind CSS v4 on Cloudflare Workers. Public marketing site + authenticated Singer Portal backed by Google Sheets, Google Drive Shared Drive, Resend, Ticket Tailor, Little Green Light, and MailerLite.
 
 ## Module Taxonomy & Dependency Direction
 
