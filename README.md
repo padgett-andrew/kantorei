@@ -11,6 +11,7 @@ Hosted on **Cloudflare Workers** (`Astro 5 + React 19 + Tailwind CSS v4`), power
 | Document | Audience | Description |
 | :--- | :--- | :--- |
 | **[`docs/admin-guide.md`](./docs/admin-guide.md)** | **Choir Board & Admins** | Non-technical operations manual for the Artistic Director, Music Librarian, Section Leaders, and Managing Director (managing the roster, uploading music, roll call attendance, snack claims, and ticketing). |
+| **[`docs/contingency-plan.md`](./docs/contingency-plan.md)** | **Board & Successors** | 3-tier bus-factor continuity plan, Squarespace + Singer Portal migration blueprints, account ownership audit, and repo decoupling checklist. |
 | **[`docs/production-handover.md`](./docs/production-handover.md)** | **Dev / Maintainers** | Step-by-step runbook for moving from staging (`*.workers.dev`) to Kantorei's official 501(c)(3) Cloudflare account at `kantorei.net`. |
 | **[`ARCHITECTURE.md`](./ARCHITECTURE.md)** | **Engineers & Agents** | Top-level module map, layer dependency rules, and ADR index. |
 | **[`docs/architecture.md`](./docs/architecture.md)** | **Engineers** | Subsystems, Web Crypto auth flows, Drive IDOR protection, caching, and primary-key safe sheet writes. |
@@ -76,8 +77,9 @@ npm run env:sync-dev     # Synchronizes .env -> .dev.vars for local wrangler dev
 npm run init:sheets      # Idempotently audits & provisions Choir Sheet tabs with canonical headers
 npm run sync:roster      # Idempotently appends canonical roster singer rows into Choir Google Sheet
 npm run sync:board       # Idempotently appends board & leadership rows into Choir Google Sheet
-npm run backup:sheets    # Creates a timestamped JSON snapshot of the entire Choir Sheet in backups/
-npm run setup:key        # Imports a downloaded Google Cloud Service Account JSON key into .env
+npm run backup:sheets          # Creates a timestamped JSON snapshot of the entire Choir Sheet in backups/
+npm run export:migration-kit   # Generates a Squarespace copy pack, CSVs, and image assets in backups/
+npm run setup:key              # Imports a downloaded Google Cloud Service Account JSON key into .env
 
 # Deployment & Secrets
 npm run deploy:secrets   # Safely uploads production secrets to Cloudflare Workers (guards against dev defaults)

@@ -33,3 +33,4 @@ src/pages/** (Astro SSR pages + /api/* JSON routes) + src/middleware.ts
 - [docs/seo-and-ops.md](./docs/seo-and-ops.md) — Environment tiers, CLI scripts, CI/CD, `/api/health`, and `kantorei.net` vs `kantorei.org` SEO disambiguation.
 - [docs/adr/0001-sheets-cms-and-edge-auth.md](./docs/adr/0001-sheets-cms-and-edge-auth.md) — Why Google Sheets CMS + stateless Web Crypto edge auth.
 - [docs/admin-guide.md](./docs/admin-guide.md) & [docs/production-handover.md](./docs/production-handover.md) — Choir board operations & handover runbooks.
+- [docs/contingency-plan.md](./docs/contingency-plan.md) — Bus-factor continuity ladder, Squarespace/portal migration blueprints, and repo decoupling checklist.
