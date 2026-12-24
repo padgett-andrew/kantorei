@@ -12,7 +12,7 @@
 - **Secret & PII Isolation:** Never read API keys or webhook secrets from the shared `Config` Google Sheet (Worker secrets only). Never commit `.env`, `.env.*`, `.dev.vars`, real personal emails, or non-fictional phone numbers in code, fixtures, or tests.
 - **Defense-in-Depth Auth:** Every non-allowlisted `/api/*` and `/portal/*` handler must call `requireSinger()` or `requireAdmin()` (`src/lib/auth.ts`). Never gate or bypass `DEV_PREVIEW_BYPASS` outside `isDevPreviewEnabled()` (`import.meta.env.DEV === true`).
 - **Layer Boundaries & Workers Runtime:** Keep `src/types/*` leaf-only, `src/lib/domain/*` pure (no `fetch()`, no `providers/`), `src/components/*` isolated from `src/lib/providers/*`, zero `export *` barrels, and zero Node-only SDKs in Worker-bundled `src/`.
-- **UI & File Hygiene:** Zero inline `style=` in UI files, pair every `animate-spin` with `motion-reduce:animate-none`, pair every `outline-none` with a focus ring, keep mobile touch targets `>=44px` and inputs `>=16px` (`text-base`), preserve Navy/Copper/Ivory WCAG 2.1 AA contrast (`tests/invariants/ui-hygiene.test.ts`), zero explicit `any`, and keep `src/` files `<= 400` lines target / `<= 500` lines hard ceiling.
+- **UI & File Hygiene:** Zero inline `style=` in UI files, pair every `animate-spin` with `motion-reduce:animate-none`, pair every `outline-none` with a focus ring, keep mobile touch targets `>=44px` and inputs `>=16px` (`text-base`), preserve Navy/Copper/Ivory WCAG 2.1 AA contrast (`tests/invariants/ui-hygiene.test.ts`), zero explicit `any`, and keep `src/` files `<= 400` logical lines target / `<= 750` logical lines hard ceiling.
 
 ## Required Verification
 Run one command before committing or opening a PR (Node 24 per `.node-version`):
