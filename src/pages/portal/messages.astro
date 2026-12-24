@@ -2,8 +2,10 @@
 import PortalLayout from '../../layouts/PortalLayout.astro';
 import BulletinBoard from '../../components/portal/BulletinBoard';
 import { hasRole, requireSinger } from '../../lib/auth';
+import { buildBulletinSenderRoles } from '../../lib/domain/portal-privacy';
 import { getRepertoire } from '../../lib/providers/google/drive-repertoire';
 import { getBulletinMessages, getRoster } from '../../lib/providers/google/sheets-operations';
+import { getLeadership } from '../../lib/providers/google/sheets-public';
 
 const singer = requireSinger(Astro.locals);
 if (!singer) {
@@ -11,11 +13,14 @@ if (!singer) {
 }
 const canManage = hasRole(singer, ['Section_Leader', 'Admin']);
 
-const [messages, roster, repertoire] = await Promise.all([
+const [messages, roster, leadership, repertoire] = await Promise.all([
   getBulletinMessages(Astro.locals),
   getRoster(Astro.locals),
+  getLeadership(Astro.locals),
   getRepertoire(Astro.locals),
 ]);
+
+const senderRoles = buildBulletinSenderRoles(messages, roster, leadership);
 ---
 
 <PortalLayout title="Bulletin & List Archive">
@@ -38,7 +43,7 @@ const [messages, roster, repertoire] = await Promise.all([
       client:load
       initialMessages={messages}
       currentSinger={singer}
-      roster={roster}
+      senderRoles={senderRoles}
       repertoire={repertoire}
       canManage={canManage}
     />

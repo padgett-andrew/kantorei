@@ -1,21 +1,33 @@
 import type { APIRoute } from "astro";
 import { forbiddenJson, requireAdmin, requireSinger, unauthorizedJson } from "../../lib/auth";
+import { buildBulletinSenderRoles } from "../../lib/domain/portal-privacy";
 import { CreateBulletinMessageRequestSchema } from "../../lib/domain/schemas-portal";
 import { NotFoundError } from "../../lib/providers/google/client";
 import {
   appendBulletinMessage,
   updateBulletinMessageStatus,
 } from "../../lib/providers/google/mutations-seating-bulletin";
-import { getBulletinMessages } from "../../lib/providers/google/sheets-operations";
+import { getBulletinMessages, getRoster } from "../../lib/providers/google/sheets-operations";
+import { getLeadership } from "../../lib/providers/google/sheets-public";
 import { BULLETIN_MESSAGE_STATUSES, type BulletinMessageStatus } from "../../types/portal";
+
+async function loadMessagesWithSenderRoles(locals: App.Locals) {
+  const [messages, roster, leadership] = await Promise.all([
+    getBulletinMessages(locals),
+    getRoster(locals),
+    getLeadership(locals),
+  ]);
+  const senderRoles = buildBulletinSenderRoles(messages, roster, leadership);
+  return { messages, senderRoles };
+}
 
 export const GET: APIRoute = async ({ locals }) => {
   const singer = requireSinger(locals);
   if (!singer) return unauthorizedJson();
 
   try {
-    const messages = await getBulletinMessages(locals);
-    return new Response(JSON.stringify({ messages }), {
+    const { messages, senderRoles } = await loadMessagesWithSenderRoles(locals);
+    return new Response(JSON.stringify({ messages, senderRoles }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
@@ -68,8 +80,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       locals,
     });
 
-    const messages = await getBulletinMessages(locals);
-    return new Response(JSON.stringify({ ok: true, message, messages }), {
+    const { messages, senderRoles } = await loadMessagesWithSenderRoles(locals);
+    return new Response(JSON.stringify({ ok: true, message, messages, senderRoles }), {
       status: 201,
       headers: { "Content-Type": "application/json" },
     });
@@ -121,8 +133,8 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
       status: validStatus,
       locals,
     });
-    const messages = await getBulletinMessages(locals);
-    return new Response(JSON.stringify({ ok: true, message: updated, messages }), {
+    const { messages, senderRoles } = await loadMessagesWithSenderRoles(locals);
+    return new Response(JSON.stringify({ ok: true, message: updated, messages, senderRoles }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });

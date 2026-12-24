@@ -1,5 +1,6 @@
 import { Mail, MessageSquarePlus, Search, Terminal, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { formatRosterSenderRole } from "../../lib/domain/portal-privacy";
 import type {
   BulletinCategory,
   BulletinMessage,
@@ -14,7 +15,7 @@ import { formatDispatchBody } from "./bulletin/dispatchParser";
 interface Props {
   initialMessages: BulletinMessage[];
   currentSinger: Singer;
-  roster: Singer[];
+  senderRoles: Record<string, string>;
   repertoire: RepertoirePiece[];
   canManage: boolean;
 }
@@ -22,11 +23,12 @@ interface Props {
 export default function BulletinBoard({
   initialMessages,
   currentSinger,
-  roster,
+  senderRoles,
   repertoire,
   canManage,
 }: Props) {
   const [messages, setMessages] = useState<BulletinMessage[]>(initialMessages);
+  const [senderRolesById, setSenderRolesById] = useState<Record<string, string>>(senderRoles);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<"ALL" | "MY_MENTIONS" | BulletinCategory>(
     "ALL"
@@ -44,30 +46,21 @@ export default function BulletinBoard({
   const [composeError, setComposeError] = useState<string | null>(null);
 
   const enrichedMessages = useMemo(() => {
+    const currentEmail = currentSinger.email.trim().toLowerCase();
     return messages.map((msg) => {
       const parsed = formatDispatchBody(msg.bodyText, currentSinger, repertoire);
-      const senderRosterMatch = roster.find(
-        (s) =>
-          s.email.toLowerCase() === msg.fromEmail.toLowerCase() ||
-          s.name.toLowerCase() === msg.fromName.toLowerCase()
-      );
+      const senderRole =
+        senderRolesById[msg.id] ??
+        (msg.fromEmail.trim().toLowerCase() === currentEmail
+          ? formatRosterSenderRole(currentSinger)
+          : "Kantorei Mailing List");
       return {
         msg,
         parsed,
-        senderRole: msg.fromName.toLowerCase().includes("adam reinwald")
-          ? "Artistic & Executive Director"
-          : msg.fromName.toLowerCase().includes("tony rangel")
-            ? "Assistant Conductor"
-            : senderRosterMatch?.role === "Admin"
-              ? "Managing Director / Board"
-              : senderRosterMatch?.role === "Section_Leader"
-                ? `${senderRosterMatch.sectionGroup} Section Leader`
-                : senderRosterMatch
-                  ? `${senderRosterMatch.sectionGroup} · ${senderRosterMatch.voicePart}`
-                  : "Kantorei Mailing List",
+        senderRole,
       };
     });
-  }, [messages, currentSinger, repertoire, roster]);
+  }, [messages, currentSinger, repertoire, senderRolesById]);
 
   const myMentionCount = useMemo(
     () => enrichedMessages.filter((item) => item.parsed.mentionsCurrentSinger).length,
@@ -108,6 +101,9 @@ export default function BulletinBoard({
       const data = await res.json();
       if (res.ok && data.messages) {
         setMessages(data.messages);
+        if (data.senderRoles) {
+          setSenderRolesById(data.senderRoles);
+        }
         setFeedbackBanner(
           !msg.pinned
             ? `Pinned "${msg.subject}" to the top of the Singer Portal.`
@@ -131,6 +127,9 @@ export default function BulletinBoard({
       const data = await res.json();
       if (res.ok && data.messages) {
         setMessages(data.messages);
+        if (data.senderRoles) {
+          setSenderRolesById(data.senderRoles);
+        }
         setFeedbackBanner(`Archived "${msg.subject}".`);
       }
     } finally {
@@ -161,6 +160,9 @@ export default function BulletinBoard({
       }
       if (data.messages) {
         setMessages(data.messages);
+      }
+      if (data.senderRoles) {
+        setSenderRolesById(data.senderRoles);
       }
       setDraftSubject("");
       setDraftBody("");

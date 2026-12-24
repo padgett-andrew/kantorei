@@ -14,9 +14,10 @@ import { demoStore } from "./demo-store";
 export async function upsertRosterSinger(params: {
   singer: Singer;
   mode: "create" | "update";
+  originalEmail?: string;
   locals?: App.Locals;
 }): Promise<Singer> {
-  const { singer, mode, locals } = params;
+  const { singer, mode, originalEmail, locals } = params;
   const resolvedStatus = singer.status ?? (singer.active ? "Active" : "Inactive");
   const normalized: Singer = {
     ...singer,
@@ -29,29 +30,39 @@ export async function upsertRosterSinger(params: {
     status: resolvedStatus,
     active: resolvedStatus === "Active",
   };
+  const lookupEmail = originalEmail?.trim().toLowerCase() || normalized.email;
 
   if (isSandboxSheetMode(locals)) {
-    const idx = demoStore.roster.findIndex((s) => s.email === normalized.email);
-    if (mode === "create" && idx >= 0) {
-      throw new ConflictError(`A singer with email ${normalized.email} already exists.`);
-    }
-    if (idx >= 0) {
-      demoStore.roster[idx] = normalized;
-    } else {
+    if (mode === "create") {
+      const existingIdx = demoStore.roster.findIndex(
+        (s) => s.email.trim().toLowerCase() === normalized.email
+      );
+      if (existingIdx >= 0) {
+        throw new ConflictError(`A singer with email ${normalized.email} already exists.`);
+      }
       demoStore.roster.push(normalized);
+      return normalized;
     }
+
+    const targetIdx = demoStore.roster.findIndex(
+      (s) => s.email.trim().toLowerCase() === lookupEmail
+    );
+    if (targetIdx === -1) {
+      throw new NotFoundError(`Singer with email ${lookupEmail} not found on the Roster.`);
+    }
+    if (normalized.email !== lookupEmail) {
+      const conflictIdx = demoStore.roster.findIndex(
+        (s, idx) => idx !== targetIdx && s.email.trim().toLowerCase() === normalized.email
+      );
+      if (conflictIdx >= 0) {
+        throw new ConflictError(`A singer with email ${normalized.email} already exists.`);
+      }
+    }
+    demoStore.roster[targetIdx] = normalized;
     return normalized;
   }
 
   const rows = await readSheetValues("Roster!A2:G", locals);
-  const matchIdx = rows.findIndex((r) => (r[0] ?? "").trim().toLowerCase() === normalized.email);
-
-  if (mode === "create" && matchIdx >= 0) {
-    throw new ConflictError(
-      `A singer with email ${normalized.email} already exists on the Roster.`
-    );
-  }
-
   const sheetStatusCell =
     normalized.status === "On_Leave"
       ? "On_Leave"
@@ -69,11 +80,33 @@ export async function upsertRosterSinger(params: {
     sheetStatusCell,
   ];
 
-  if (matchIdx >= 0) {
-    const freshRowIndex = matchIdx + 2;
-    await writeSheetValues(`Roster!A${freshRowIndex}:G${freshRowIndex}`, [rowValues], locals);
-  } else {
+  if (mode === "create") {
+    const existingIdx = rows.findIndex(
+      (r) => (r[0] ?? "").trim().toLowerCase() === normalized.email
+    );
+    if (existingIdx >= 0) {
+      throw new ConflictError(
+        `A singer with email ${normalized.email} already exists on the Roster.`
+      );
+    }
     await appendSheetValues("Roster!A:G", [rowValues], locals);
+  } else {
+    const targetIdx = rows.findIndex((r) => (r[0] ?? "").trim().toLowerCase() === lookupEmail);
+    if (targetIdx === -1) {
+      throw new NotFoundError(`Singer with email ${lookupEmail} not found on the Roster.`);
+    }
+    if (normalized.email !== lookupEmail) {
+      const conflictIdx = rows.findIndex(
+        (r, idx) => idx !== targetIdx && (r[0] ?? "").trim().toLowerCase() === normalized.email
+      );
+      if (conflictIdx >= 0) {
+        throw new ConflictError(
+          `A singer with email ${normalized.email} already exists on the Roster.`
+        );
+      }
+    }
+    const freshRowIndex = targetIdx + 2;
+    await writeSheetValues(`Roster!A${freshRowIndex}:G${freshRowIndex}`, [rowValues], locals);
   }
 
   await invalidateCacheTag("roster", locals);

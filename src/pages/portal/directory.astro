@@ -2,6 +2,7 @@
 import PortalLayout from '../../layouts/PortalLayout.astro';
 import RosterDirectory from '../../components/portal/RosterDirectory';
 import { requireSinger } from '../../lib/auth';
+import { filterDirectoryRoster } from '../../lib/domain/portal-privacy';
 import { getPortalConfig } from '../../lib/providers/google/sheets-config';
 import { getRoster } from '../../lib/providers/google/sheets-operations';
 import { getAllSheetWarnings } from '../../lib/providers/google/sheets-warnings';
@@ -14,12 +15,13 @@ if (!singer) {
 
 const isAdmin = singer.role === 'Admin';
 
-const [config, roster, sheetWarnings] = await Promise.all([
+const [config, rawRoster, sheetWarnings] = await Promise.all([
   getPortalConfig(Astro.locals),
   getRoster(Astro.locals),
   isAdmin ? getAllSheetWarnings(Astro.locals) : Promise.resolve([]),
 ]);
 
+const visibleRoster = filterDirectoryRoster(rawRoster, isAdmin);
 const workspace = getWorkspaceLinks(isAdmin, config, Astro.locals);
 const initialViewMode = Astro.url.searchParams.get('view') === 'table' ? 'table' : 'cards';
 ---
@@ -46,7 +48,7 @@ const initialViewMode = Astro.url.searchParams.get('view') === 'table' ? 'table'
   <RosterDirectory
     client:load
     caller={singer}
-    initialRoster={roster}
+    initialRoster={visibleRoster}
     sheetWarnings={sheetWarnings}
     sheetUrl={workspace.sheetUrl}
     masterSheetUrl={workspace.masterSheetUrl}
