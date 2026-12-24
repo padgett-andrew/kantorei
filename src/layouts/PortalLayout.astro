@@ -5,6 +5,7 @@ import DevPersonaSwitcher from '../components/portal/DevPersonaSwitcher';
 import MobileBottomNav from '../components/portal/MobileBottomNav';
 import OfflineStatusBanner from '../components/portal/OfflineStatusBanner';
 import { getCalendarId } from '../lib/env';
+import { formatDevPersonaLabel } from '../lib/domain/portal-privacy';
 import { getPortalConfig } from '../lib/providers/google/sheets-config';
 import { getRoster } from '../lib/providers/google/sheets-operations';
 import { getWorkspaceLinks } from '../lib/providers/google/workspace-links';
@@ -51,7 +52,7 @@ if (isDevPreview) {
 
   devPersonas = picked.map((s) => ({
     email: s.email,
-    label: `${s.name} (${s.voicePart} · ${s.role.replace('_', ' ')})`,
+    label: formatDevPersonaLabel(s),
   }));
 }
 ---
@@ -148,7 +149,7 @@ if (isDevPreview) {
       client:load
       currentPath={Astro.url.pathname}
       singer={singer}
-      isAdmin={singer.role === 'Admin' || singer.role === 'Section_Leader'}
+      isAdmin={isAdmin}
       singerName={singer.name}
       voicePart={singer.voicePart}
       sheetUrl={workspace.sheetUrl}

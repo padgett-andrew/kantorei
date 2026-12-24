@@ -398,7 +398,10 @@ export default function RosterDirectory({
         formState={memberFormState}
         onChange={setMemberFormState}
         saving={savingMember}
-        onClose={() => setModalMode(null)}
+        onClose={() => {
+          setModalMode(null);
+          setEditingOriginalEmail(null);
+        }}
         onSave={(e) => {
           e?.preventDefault?.();
           saveRosterMember();

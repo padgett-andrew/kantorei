@@ -56,17 +56,19 @@ export default function DocMarkingsModal({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleHighlight}
-            className={`inline-flex min-h-[44px] sm:min-h-[34px] cursor-pointer items-center gap-1.5 rounded-sm border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
-              highlightMyPart
-                ? "border-copper-300 bg-[#f9efe8] text-copper-600"
-                : "border-stone-300 bg-white text-stone-700 hover:border-navy-950"
-            }`}
-          >
-            Highlight {singer.voicePart}
-          </button>
+          {singer.voicePart && (
+            <button
+              type="button"
+              onClick={onToggleHighlight}
+              className={`inline-flex min-h-[44px] sm:min-h-[34px] cursor-pointer items-center gap-1.5 rounded-sm border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+                highlightMyPart
+                  ? "border-copper-300 bg-[#f9efe8] text-copper-600"
+                  : "border-stone-300 bg-white text-stone-700 hover:border-navy-950"
+              }`}
+            >
+              Highlight {singer.voicePart}
+            </button>
+          )}
           {modalDocFile.file.canExportPdf ? (
             <a
               href={streamUrl(modalDocFile.file, false)}

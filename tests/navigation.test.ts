@@ -21,10 +21,18 @@ describe("Portal Navigation & Tablet Responsive Standards", () => {
   const portalLayoutContent = fs.readFileSync(portalLayoutPath, "utf-8");
   const audioPlayerContent = fs.readFileSync(audioPlayerPath, "utf-8");
 
-  it("ensures top desktop navigation in PortalNav only activates at xl (>= 1280px)", () => {
+  it("ensures top desktop navigation in PortalNav activates at xl (>= 1280px) without silent overflow clipping", () => {
     // Should NOT use lg:flex which caused clipping on tablets in landscape (1024px)
-    expect(portalNavContent).not.toMatch(/hidden items-center gap-5 overflow-x-auto py-2 lg:flex/);
-    expect(portalNavContent).toMatch(/hidden items-center gap-5 overflow-x-auto py-2 xl:flex/);
+    expect(portalNavContent).not.toMatch(
+      /<nav[\s\S]*?lg:flex[\s\S]*?aria-label="Singer Portal Navigation"/
+    );
+    expect(portalNavContent).toMatch(
+      /<nav[\s\S]*?xl:flex[\s\S]*?aria-label="Singer Portal Navigation"/
+    );
+    // Must NOT silently clip Roster / Documents off-screen with overflow-x-auto on desktop nav
+    const navMatch = portalNavContent.match(/<nav[^>]*aria-label="Singer Portal Navigation"[^>]*>/);
+    expect(navMatch?.[0]).toBeTruthy();
+    expect(navMatch?.[0]).not.toContain("overflow-x-auto");
   });
 
   it("ensures MobileBottomNav is active on mobile and tablets (xl:hidden) with no sm:hidden dead zone", () => {

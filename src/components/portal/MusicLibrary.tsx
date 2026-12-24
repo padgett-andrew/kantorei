@@ -30,11 +30,17 @@ export interface LoadedDocPayload {
 }
 
 export default function MusicLibrary({ singer, pieces, initialDocs, repertoireDriveUrl }: Props) {
+  const hasVoicePart = Boolean(singer.voicePart?.trim());
   const [search, setSearch] = useState("");
   const [filterMode, setFilterMode] = useState<"all" | "my-part">("all");
   const [selectedConcertId, setSelectedConcertId] = useState<string>("all");
+  const effectiveFilterMode: "all" | "my-part" = hasVoicePart ? filterMode : "all";
 
   useEffect(() => {
+    if (!hasVoicePart) {
+      setFilterMode("all");
+      return;
+    }
     try {
       const saved = localStorage.getItem("kantorei_music_filter");
       if (saved === "all" || saved === "my-part") {
@@ -43,9 +49,10 @@ export default function MusicLibrary({ singer, pieces, initialDocs, repertoireDr
     } catch {
       // Ignore restricted storage environments
     }
-  }, []);
+  }, [hasVoicePart]);
 
   function handleFilterModeChange(mode: "all" | "my-part") {
+    if (!hasVoicePart && mode === "my-part") return;
     setFilterMode(mode);
     try {
       localStorage.setItem("kantorei_music_filter", mode);
@@ -160,7 +167,7 @@ export default function MusicLibrary({ singer, pieces, initialDocs, repertoireDr
   const filteredPrograms = useMemo(() => {
     return filterConcertPrograms(rawPrograms, {
       selectedConcertId,
-      filterMode,
+      filterMode: effectiveFilterMode,
       normalizedQuery,
       voicePart: singer.voicePart,
       sectionGroup: singer.sectionGroup,
@@ -168,20 +175,20 @@ export default function MusicLibrary({ singer, pieces, initialDocs, repertoireDr
   }, [
     rawPrograms,
     selectedConcertId,
-    filterMode,
+    effectiveFilterMode,
     normalizedQuery,
     singer.voicePart,
     singer.sectionGroup,
   ]);
 
   const excludedPiecesCount = useMemo(() => {
-    if (filterMode !== "my-part") return 0;
+    if (effectiveFilterMode !== "my-part") return 0;
     const totalRawPieces = rawPrograms
       .filter((prog) => selectedConcertId === "all" || prog.id === selectedConcertId)
       .reduce((sum, p) => sum + p.pieces.length, 0);
     const totalFilteredPieces = filteredPrograms.reduce((sum, p) => sum + p.pieces.length, 0);
     return Math.max(0, totalRawPieces - totalFilteredPieces);
-  }, [filterMode, rawPrograms, filteredPrograms, selectedConcertId]);
+  }, [effectiveFilterMode, rawPrograms, filteredPrograms, selectedConcertId]);
 
   function toggleDocExpanded(file: DriveMusicFile) {
     void ensureDocLoaded(file);
@@ -284,28 +291,32 @@ export default function MusicLibrary({ singer, pieces, initialDocs, repertoireDr
           />
         </div>
 
-        <div className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-[#f5efe8] p-1">
-          <button
-            type="button"
-            onClick={() => handleFilterModeChange("all")}
-            className={`min-h-[44px] sm:min-h-[34px] flex-1 sm:flex-none cursor-pointer rounded-xs px-3.5 py-2 sm:py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
-              filterMode === "all" ? "bg-navy-950 text-white" : "text-stone-600 hover:text-navy-950"
-            }`}
-          >
-            All Repertoire
-          </button>
-          <button
-            type="button"
-            onClick={() => handleFilterModeChange("my-part")}
-            className={`min-h-[44px] sm:min-h-[34px] flex-1 sm:flex-none cursor-pointer rounded-xs px-3.5 py-2 sm:py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
-              filterMode === "my-part"
-                ? "bg-copper-600 text-white"
-                : "text-stone-600 hover:text-navy-950"
-            }`}
-          >
-            My Voice ({singer.voicePart})
-          </button>
-        </div>
+        {hasVoicePart && (
+          <div className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-[#f5efe8] p-1">
+            <button
+              type="button"
+              onClick={() => handleFilterModeChange("all")}
+              className={`min-h-[44px] sm:min-h-[34px] flex-1 sm:flex-none cursor-pointer rounded-xs px-3.5 py-2 sm:py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+                effectiveFilterMode === "all"
+                  ? "bg-navy-950 text-white"
+                  : "text-stone-600 hover:text-navy-950"
+              }`}
+            >
+              All Repertoire
+            </button>
+            <button
+              type="button"
+              onClick={() => handleFilterModeChange("my-part")}
+              className={`min-h-[44px] sm:min-h-[34px] flex-1 sm:flex-none cursor-pointer rounded-xs px-3.5 py-2 sm:py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+                effectiveFilterMode === "my-part"
+                  ? "bg-copper-600 text-white"
+                  : "text-stone-600 hover:text-navy-950"
+              }`}
+            >
+              My Voice ({singer.voicePart})
+            </button>
+          </div>
+        )}
       </div>
 
       {excludedPiecesCount > 0 && (
@@ -355,7 +366,7 @@ export default function MusicLibrary({ singer, pieces, initialDocs, repertoireDr
                 Clear Search
               </button>
             </div>
-          ) : filterMode === "my-part" ? (
+          ) : effectiveFilterMode === "my-part" ? (
             <div className="space-y-2">
               <p className="font-editorial text-xl font-semibold text-navy-950">
                 No dedicated {singer.voicePart} part files found.
