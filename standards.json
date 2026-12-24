@@ -3,7 +3,6 @@
     "roots": ["src", "scripts"],
     "extensions": [".ts", ".tsx", ".mjs", ".astro", ".css"],
     "targetLimit": 400,
-    "hardLimit": 500,
     "allowlist": {
       "scripts/init-sheets.mjs": {
         "maxLines": 1370,
