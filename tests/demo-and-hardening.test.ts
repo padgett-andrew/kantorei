@@ -205,7 +205,9 @@ describe("Public Demo Isolation, Cherry-Picked Hardening & P1 Security Fixes", (
 
       // Legacy static token without email payload is rejected
       const legacyRes = await calendarIcsGet({
-        url: new URL("https://demo.kantorei.apadgett.com/api/calendar.ics?token=abcdef123456"),
+        url: new URL(
+          "https://demo.kantorei.apadgett.com/api/calendar.ics?token=EXAMPLE_LEGACY_TOKEN"
+        ),
         locals: demoLocals,
       } as unknown as Parameters<typeof calendarIcsGet>[0]);
       expect(legacyRes.status).toBe(401);
