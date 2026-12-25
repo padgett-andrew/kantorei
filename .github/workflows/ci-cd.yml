@@ -101,7 +101,19 @@ jobs:
         run: |
           set -euo pipefail
           ALIAS="pr-${PR_NUMBER}"
-          OUTPUT="$(npx --no-install wrangler --config wrangler.demo.jsonc versions upload --preview-alias "$ALIAS" 2>&1 | tee /dev/stderr)"
+          set +e
+          OUTPUT="$(npx --no-install wrangler --config wrangler.demo.jsonc versions upload --preview-alias "$ALIAS" 2>&1)"
+          STATUS=$?
+          set -e
+          printf '%s\n' "$OUTPUT" >&2
+          if [ "$STATUS" -ne 0 ]; then
+            if printf '%s\n' "$OUTPUT" | grep -qi "does not yet exist"; then
+              echo "::notice::Skipping demo preview upload until initial deploy-demo creates the kantorei-demo Worker on main."
+              echo "preview_url=" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit "$STATUS"
+          fi
           ALIAS_URL="$(printf '%s\n' "$OUTPUT" | grep -oE 'https://[a-zA-Z0-9._-]+\.workers\.dev' | grep -E "https://${ALIAS}-" | head -n1 || true)"
           PREVIEW_URL="$(printf '%s\n' "$OUTPUT" | grep -oE 'https://[a-zA-Z0-9._-]+\.workers\.dev' | head -n1 || true)"
           FINAL_URL="${ALIAS_URL:-$PREVIEW_URL}"
