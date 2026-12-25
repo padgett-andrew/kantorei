@@ -129,6 +129,9 @@ const KNOWN_CONFIG_KEYS = new Set([
   "Spotlight_Media_ID",
   "Instagram_Posts",
   "Current_Season",
+  "Current_Program_Title",
+  "Director_Notes_Doc_ID",
+  "Repertoire_Notes_Doc_ID",
   "Footer_Auditions_Blurb",
 ]);
 

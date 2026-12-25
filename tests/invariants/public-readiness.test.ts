@@ -183,7 +183,7 @@ describe("Public Release Endpoint Hardening", () => {
       GOOGLE_PRIVATE_KEY: "EXAMPLE_PRIVATE_KEY_FIXTURE",
     });
 
-    // 1. Upstream error must NOT echo raw Google response body in production
+    // 1. Upstream error must NOT echo raw Google response body in production and caches 503 for 15s
     fetchSpy.mockResolvedValueOnce(
       new Response('{"error":{"message":"Sensitive internal quota project detail"}}', {
         status: 403,
@@ -194,8 +194,14 @@ describe("Public Release Endpoint Hardening", () => {
     const errBody = await errRes.text();
     expect(errBody).not.toContain("Sensitive internal quota project detail");
     expect(errRes.headers.get("cache-control")).toContain("no-store");
+    const callsAfterError = fetchSpy.mock.calls.length;
+
+    const cachedErrRes = await healthGet({ locals } as unknown as Parameters<typeof healthGet>[0]);
+    expect(cachedErrRes.status).toBe(503);
+    expect(fetchSpy.mock.calls.length).toBe(callsAfterError);
 
     // 2. Healthy 200 response is cached for 30s so repeated requests do not re-hit upstream APIs
+    clearHealthCheckCache();
     fetchSpy.mockResolvedValueOnce(new Response('{"spreadsheetId":"ok"}', { status: 200 }));
     const okRes1 = await healthGet({ locals } as unknown as Parameters<typeof healthGet>[0]);
     expect(okRes1.status).toBe(200);

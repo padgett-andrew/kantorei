@@ -198,8 +198,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       { status: 200, headers: { "Content-Type": "application/json" } }
     );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Failed to store incoming email.";
-    return new Response(JSON.stringify({ error: msg }), {
+    console.error("[Incoming Email Webhook Error]", err);
+    return new Response(JSON.stringify({ error: "Failed to store incoming email." }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });

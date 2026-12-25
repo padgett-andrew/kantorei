@@ -9,10 +9,10 @@ export default function TicketTailorDemoCard() {
   const passSubtotal = passTierQty * 65 + addOnDonation;
 
   return (
-    <div className="rounded-2xl border border-gold-400/50 bg-white p-6 text-zinc-900 shadow-lg">
+    <div className="rounded-2xl border border-copper-400/50 bg-white p-6 text-zinc-900 shadow-lg">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-4">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-gold-500" />
+          <Sparkles className="h-4 w-4 text-copper-500" />
           <span className="text-xs font-bold uppercase tracking-wider text-navy-900">
             Ticket Tailor Flex-Pass Box Office (Sandbox Preview)
           </span>
@@ -100,7 +100,7 @@ export default function TicketTailorDemoCard() {
             onClick={() => setCompletedOrder("KANTOREI-VIP-2026")}
             className="flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-navy-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-navy-800"
           >
-            <Ticket className="h-4 w-4 text-gold-400" />
+            <Ticket className="h-4 w-4 text-copper-400" />
             Purchase Flex Season Pass — ${passSubtotal.toFixed(2)} (Demo)
           </button>
         </div>

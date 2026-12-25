@@ -22,12 +22,16 @@ const {
 const posterImage =
   heroBgImage ||
   (heroVideo?.videoId
-    ? `https://i.ytimg.com/vi/${heroVideo.videoId}/hqdefault.jpg`
-    : '');
+    ? `https://i.ytimg.com/vi/${heroVideo.videoId}/maxresdefault.jpg`
+    : '/images/advent-with-kantorei.webp');
+
+const isDefaultTagline =
+  heroTagline.trim().toLowerCase() === 'sing, laugh, cry. be real…together.' ||
+  heroTagline.trim().toLowerCase() === 'sing, laugh, cry. be real...together.';
 ---
 
 <section
-  class="relative flex min-h-[500px] items-center overflow-hidden bg-[#0B131E] pt-28 pb-14 text-ivory-50 sm:min-h-[560px] sm:pt-36 sm:pb-20 lg:min-h-[620px]"
+  class="relative flex min-h-[520px] items-center overflow-hidden bg-[#0B131E] pt-32 pb-16 text-ivory-50 sm:min-h-[580px] sm:pt-36 sm:pb-22 lg:min-h-[640px]"
 >
   {
     posterImage && (
@@ -37,7 +41,7 @@ const posterImage =
           alt={`${choirName} concert performance`}
           fetchpriority="high"
           decoding="async"
-          class="h-full w-full object-cover object-center opacity-55"
+          class="h-full w-full object-cover object-center opacity-50"
         />
       </div>
     )
@@ -55,13 +59,13 @@ const posterImage =
     )
   }
 
-  <!-- Subtle Editorial Overlays -->
+  <!-- Protective Editorial Scrims (Left Text Legibility + Top Navbar Readability) -->
   <div
-    class="pointer-events-none absolute inset-0 z-0 bg-gradient-to-r from-[#0B131E]/80 via-[#0B131E]/40 to-[#0B131E]/15"
+    class="pointer-events-none absolute inset-0 z-0 bg-gradient-to-r from-[#0B131E]/90 via-[#0B131E]/55 to-[#0B131E]/25"
   >
   </div>
   <div
-    class="pointer-events-none absolute inset-0 z-0 bg-gradient-to-t from-[#0B131E] via-transparent to-[#0B131E]/30"
+    class="pointer-events-none absolute inset-0 z-0 bg-gradient-to-b from-[#0B131E]/75 via-transparent to-[#0B131E]"
   >
   </div>
 
@@ -74,11 +78,11 @@ const posterImage =
         class="font-editorial text-4xl sm:text-6xl md:text-7xl lg:text-[5.25rem] font-medium leading-[1.08] tracking-[-0.02em] text-white"
       >
         {
-          heroTagline.includes("Be Real") ? (
+          isDefaultTagline ? (
             <>
               <span class="italic font-light">Sing, Laugh, Cry.</span>
               <br />
-              <span class="text-gold-300 italic font-normal">Be Real</span>
+              <span class="text-copper-300 italic font-normal">Be Real</span>
               <span class="text-ivory-100 font-normal">…Together.</span>
             </>
           ) : (
@@ -107,7 +111,7 @@ const posterImage =
           class="group inline-flex min-h-[44px] items-center gap-2.5 text-xs sm:text-sm font-medium tracking-wide text-[#E6E1DA] transition-colors duration-200 hover:text-white"
         >
           <span
-            class="flex h-7 w-7 items-center justify-center rounded-full border border-white/25 text-white transition-all duration-200 group-hover:border-gold-300 group-hover:bg-gold-500/20 group-hover:text-gold-200"
+            class="flex h-7 w-7 items-center justify-center rounded-full border border-white/25 text-white transition-all duration-200 group-hover:border-copper-300 group-hover:bg-copper-500/20 group-hover:text-copper-200"
           >
             <svg
               class="h-3 w-3 fill-current translate-x-0.5"
@@ -118,7 +122,7 @@ const posterImage =
             </svg>
           </span>
           <span
-            class="underline decoration-white/30 underline-offset-4 transition-colors group-hover:decoration-gold-300"
+            class="underline decoration-white/30 underline-offset-4 transition-colors group-hover:decoration-copper-300"
           >
             Watch &amp; listen &rarr;
           </span>

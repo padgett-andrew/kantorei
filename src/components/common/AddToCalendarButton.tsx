@@ -172,12 +172,12 @@ export default function AddToCalendarButton({
   }
 
   const triggerClasses = {
-    pill: "inline-flex min-h-[44px] sm:min-h-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-semibold text-stone-700 shadow-2xs transition hover:border-gold-400 hover:text-navy-950",
+    pill: "inline-flex min-h-[44px] sm:min-h-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-semibold text-stone-700 shadow-2xs transition hover:border-copper-400 hover:text-navy-950",
     badge:
       "inline-flex min-h-[44px] sm:min-h-0 max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs sm:text-sm font-medium text-stone-700 transition hover:bg-stone-100 hover:text-navy-950",
     inline:
       "group inline-flex min-h-[44px] sm:min-h-0 max-w-full cursor-pointer items-center gap-1.5 text-xs sm:text-sm font-semibold text-stone-700 transition hover:text-navy-950 focus:outline-none focus:ring-1 focus:ring-copper-400 rounded-md py-0.5 px-1 -mx-1",
-    dark: "inline-flex min-h-[44px] sm:min-h-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-white/20 bg-navy-900/80 px-3 py-1 text-xs sm:text-sm font-semibold text-ivory-50 shadow-2xs transition hover:border-gold-400 hover:text-gold-300",
+    dark: "inline-flex min-h-[44px] sm:min-h-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-white/20 bg-navy-900/80 px-3 py-1 text-xs sm:text-sm font-semibold text-ivory-50 shadow-2xs transition hover:border-copper-400 hover:text-copper-300",
   }[variant];
 
   const popoverMenu =

@@ -19,13 +19,13 @@ export default function NewsletterBannerForm({
 }: NewsletterVariantProps) {
   return (
     <div
-      className={`relative overflow-hidden rounded-3xl border border-gold-500/20 bg-gradient-to-br from-navy-950 via-navy-900 to-navy-950 p-7 sm:p-10 text-ivory-100 shadow-xl ${className}`}
+      className={`relative overflow-hidden rounded-3xl border border-copper-500/20 bg-gradient-to-br from-navy-950 via-navy-900 to-navy-950 p-7 sm:p-10 text-ivory-100 shadow-xl ${className}`}
     >
       <div className="kantorei-banner-glow pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full opacity-20 blur-2xl" />
 
       <div className="relative grid gap-8 lg:grid-cols-12 lg:items-center">
         <div className="lg:col-span-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-gold-300">
+          <div className="inline-flex items-center gap-2 rounded-full border border-copper-400/30 bg-copper-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-copper-300">
             <Sparkles className="h-3 w-3" />
             <span>Patron Community</span>
           </div>
@@ -57,7 +57,7 @@ export default function NewsletterBannerForm({
                   <button
                     type="button"
                     onClick={onReset}
-                    className="mt-2 inline-flex min-h-[44px] sm:min-h-0 items-center cursor-pointer text-xs sm:text-sm font-semibold text-gold-300 hover:text-white underline underline-offset-4 transition"
+                    className="mt-2 inline-flex min-h-[44px] sm:min-h-0 items-center cursor-pointer text-xs sm:text-sm font-semibold text-copper-300 hover:text-white underline underline-offset-4 transition"
                   >
                     Sign up another email &rarr;
                   </button>
@@ -85,7 +85,7 @@ export default function NewsletterBannerForm({
                   placeholder="Your Name (optional)"
                   aria-label="Your Name"
                   disabled={status === "submitting"}
-                  className="min-h-[44px] w-full rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-base sm:text-sm text-white placeholder-zinc-400 outline-hidden transition focus:border-gold-400 focus:ring-1 focus:ring-gold-400 disabled:opacity-50"
+                  className="min-h-[44px] w-full rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-base sm:text-sm text-white placeholder-zinc-400 outline-hidden transition focus:border-copper-400 focus:ring-1 focus:ring-copper-400 disabled:opacity-50"
                 />
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
@@ -97,7 +97,7 @@ export default function NewsletterBannerForm({
                     placeholder="Your Email address"
                     aria-label="Email address"
                     disabled={status === "submitting"}
-                    className="min-h-[44px] w-full rounded-xl border border-white/15 bg-white/5 py-2.5 pl-10 pr-4 text-base sm:text-sm text-white placeholder-zinc-400 outline-hidden transition focus:border-gold-400 focus:ring-1 focus:ring-gold-400 disabled:opacity-50"
+                    className="min-h-[44px] w-full rounded-xl border border-white/15 bg-white/5 py-2.5 pl-10 pr-4 text-base sm:text-sm text-white placeholder-zinc-400 outline-hidden transition focus:border-copper-400 focus:ring-1 focus:ring-copper-400 disabled:opacity-50"
                   />
                 </div>
               </div>

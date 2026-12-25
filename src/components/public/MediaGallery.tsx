@@ -60,7 +60,7 @@ export default function MediaGallery({
                   </span>
                 </div>
 
-                <span className="absolute top-3 left-3 rounded-md bg-navy-950/80 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-gold-300 backdrop-blur-xs">
+                <span className="absolute top-3 left-3 rounded-md bg-navy-950/80 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-copper-300 backdrop-blur-xs">
                   {item.category || "Concert Video"}
                 </span>
               </div>
@@ -108,7 +108,7 @@ export default function MediaGallery({
           <>
             <div className="flex items-center justify-between border-b border-stone-800 px-4 py-3 sm:px-6 bg-[#070D15] shrink-0">
               <div className="min-w-0 pr-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-gold-300">
+                <span className="text-xs font-bold uppercase tracking-wider text-copper-300">
                   {activeVideo.category || "Concert Recording"}
                 </span>
                 <h4
@@ -158,7 +158,7 @@ export default function MediaGallery({
 
             <div className="p-4 sm:p-6 overflow-y-auto max-h-[35vh] space-y-3 bg-[#0B131E]">
               {activeVideo.subtitle && (
-                <p className="text-sm font-semibold text-gold-300 flex items-center gap-1.5">
+                <p className="text-sm font-semibold text-copper-300 flex items-center gap-1.5">
                   <Music className="h-4 w-4" aria-hidden="true" />
                   {activeVideo.subtitle}
                 </p>
@@ -178,7 +178,7 @@ export default function MediaGallery({
                   href={youtubeChannelUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] sm:min-h-0 items-center underline hover:text-gold-300"
+                  className="inline-flex min-h-[44px] sm:min-h-0 items-center underline hover:text-copper-300"
                 >
                   Visit {choirName} Channel &rarr;
                 </a>

@@ -17,17 +17,37 @@ const RequestSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address.").max(254),
 });
 
-export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
-  try {
-    const body = await request.json();
-    const parsed = RequestSchema.safeParse(body);
-    if (!parsed.success) {
-      return new Response(
-        JSON.stringify({ error: parsed.error.issues[0]?.message ?? "Invalid email." }),
-        { status: 400, headers: { "Content-Type": "application/json" } }
-      );
-    }
+const OTP_TIMING_FLOOR_MS = 250;
 
+async function padOtpTiming(startedAt: number): Promise<void> {
+  if (import.meta.env.MODE === "test") return;
+  const remaining = OTP_TIMING_FLOOR_MS - (Date.now() - startedAt);
+  if (remaining > 0) {
+    await new Promise((resolve) => setTimeout(resolve, remaining));
+  }
+}
+
+export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
+  const startedAt = Date.now();
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid JSON request body." }), {
+      status: 400,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  const parsed = RequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return new Response(
+      JSON.stringify({ error: parsed.error.issues[0]?.message ?? "Invalid email." }),
+      { status: 400, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
+  try {
     const normalizedEmail = parsed.data.email.toLowerCase();
     const clientIp =
       request.headers.get("cf-connecting-ip") ||
@@ -40,6 +60,7 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
       locals,
     });
     if (!rateCheck.allowed) {
+      await padOtpTiming(startedAt);
       return new Response(
         JSON.stringify({
           error: "Too many login code requests. Please wait a few minutes before trying again.",
@@ -68,11 +89,12 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
       maxAge: 60 * 10, // 10 minutes
     };
 
-    // Return identical generic message AND indistinguishable opaque challenge cookie
-    // when email isn't on the active roster to eliminate Set-Cookie enumeration side channels
+    // Return identical generic message, 250ms timing floor, AND indistinguishable opaque challenge cookie
+    // when email isn't on the active roster to eliminate enumeration side channels
     if (!singer) {
       const decoyJwt = await createDecoyOtpChallengeToken(normalizedEmail, locals);
       cookies.set(OTP_CHALLENGE_COOKIE, decoyJwt, cookieOptions);
+      await padOtpTiming(startedAt);
       return new Response(
         JSON.stringify({
           ok: true,
@@ -97,6 +119,8 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
       locals,
     });
 
+    await padOtpTiming(startedAt);
+
     return new Response(
       JSON.stringify({
         ok: true,
@@ -108,6 +132,7 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
     );
   } catch (err) {
     console.error("[OTP Send Error]", err);
+    await padOtpTiming(startedAt);
     return new Response(JSON.stringify({ error: "Unable to send login code right now." }), {
       status: 500,
       headers: { "Content-Type": "application/json" },

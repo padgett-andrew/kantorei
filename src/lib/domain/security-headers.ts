@@ -25,7 +25,7 @@ export function buildContentSecurityPolicy(isHttps: boolean): string {
 export function applySecurityHeaders(
   response: Response,
   isHttps: boolean,
-  options?: { cacheControl?: string }
+  options?: { cacheControl?: string; robotsTag?: string }
 ): Response {
   const apply = (headers: Headers) => {
     headers.set("X-Content-Type-Options", "nosniff");
@@ -39,6 +39,9 @@ export function applySecurityHeaders(
     }
     if (options?.cacheControl) {
       headers.set("Cache-Control", options.cacheControl);
+    }
+    if (options?.robotsTag) {
+      headers.set("X-Robots-Tag", options.robotsTag);
     }
   };
 

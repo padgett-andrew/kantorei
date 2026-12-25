@@ -1,16 +1,17 @@
 ---
 import PublicLayout from '../layouts/PublicLayout.astro';
 import LoginCard from '../components/portal/LoginCard';
-import { isDevPreviewEnabled } from '../lib/env';
+import { isDevPreviewEnabled, isPublicDemoMode } from '../lib/env';
 import { sanitizeNextPath } from '../lib/domain/utils';
 import { getPortalConfig } from '../lib/providers/google/sheets-config';
 import { getRoster } from '../lib/providers/google/sheets-operations';
 
 const errorParam = Astro.url.searchParams.get('error') ?? undefined;
 const nextPath = sanitizeNextPath(Astro.url.searchParams.get('next'), '/portal');
+const isPublicDemo = isPublicDemoMode(Astro.locals);
 
 // If already signed in via real session (and no error), go straight to validated nextPath
-if (Astro.locals.singer && !Astro.locals.isDevPreview && !errorParam) {
+if (Astro.locals.singer && !Astro.locals.isDevPreview && !isPublicDemo && !errorParam) {
   return Astro.redirect(nextPath);
 }
 
@@ -85,6 +86,23 @@ if (devAvailable) {
     <div class="grid gap-10 lg:grid-cols-12 lg:items-start">
       <!-- Current Members: Sign-In Column -->
       <div class="lg:col-span-7">
+        {isPublicDemo && (
+          <div class="mb-6 rounded-sm border-l-2 border-copper-600 bg-[#f5efe8] p-5">
+            <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-copper-600">
+              Interactive Portfolio Demo
+            </p>
+            <p class="mt-1.5 text-sm leading-relaxed text-stone-700">
+              This demo runs on fictional ensemble data with zero member contact details. Jump straight into the Singer Portal or switch roles in the bar above.
+            </p>
+            <a
+              href={nextPath}
+              class="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-sm bg-navy-950 px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-copper-600"
+            >
+              Enter Singer Portal Demo &rarr;
+            </a>
+          </div>
+        )}
+
         <div class="mb-5">
           <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-copper-600">
             Current Ensemble Members

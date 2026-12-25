@@ -32,8 +32,8 @@ export const GET: APIRoute = async ({ locals }) => {
       headers: { "Content-Type": "application/json" },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load messages.";
-    return new Response(JSON.stringify({ error: message }), {
+    console.error("[Messages GET Error]", err);
+    return new Response(JSON.stringify({ error: "Failed to load messages." }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });
@@ -70,9 +70,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   try {
+    // Derive sender identity strictly from authenticated session to prevent spoofing
     const message = await appendBulletinMessage({
-      fromName: parsed.data.fromName || singer.name,
-      fromEmail: parsed.data.fromEmail || singer.email,
+      fromName: singer.name,
+      fromEmail: singer.email,
       subject: parsed.data.subject,
       bodyText: parsed.data.bodyText,
       category: parsed.data.category,
@@ -86,8 +87,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       headers: { "Content-Type": "application/json" },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to post dispatch.";
-    return new Response(JSON.stringify({ error: message }), {
+    console.error("[Messages POST Error]", err);
+    return new Response(JSON.stringify({ error: "Failed to post dispatch." }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });
@@ -145,8 +146,8 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
         headers: { "Content-Type": "application/json" },
       });
     }
-    const message = err instanceof Error ? err.message : "Failed to update dispatch.";
-    return new Response(JSON.stringify({ error: message }), {
+    console.error("[Messages PATCH Error]", err);
+    return new Response(JSON.stringify({ error: "Failed to update dispatch." }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });

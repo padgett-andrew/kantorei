@@ -18,23 +18,82 @@ async function computeHmacHex(secret: string, message: string): Promise<string> 
     .slice(0, 32);
 }
 
-export async function getCalendarFeedToken(locals?: App.Locals): Promise<string> {
+function base64UrlEncodeUtf8(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i] ?? 0);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlDecodeUtf8(encoded: string): string | null {
+  try {
+    if (!/^[A-Za-z0-9_-]{3,512}$/.test(encoded)) return null;
+    const padded = encoded.replace(/-/g, "+").replace(/_/g, "/");
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const binary = atob(`${padded}${"=".repeat(padLen)}`);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * Generates a per-singer revocable HMAC calendar feed token (`<email_b64>.<hmac>`).
+ * Because the token encodes the singer's email and is verified against the cached active
+ * Roster on each `/api/calendar.ics` request, deactivated or removed singers lose feed
+ * access automatically within the 60s roster cache TTL.
+ */
+export async function getCalendarFeedToken(
+  singerEmail: string,
+  locals?: App.Locals
+): Promise<string> {
+  const normalizedEmail = singerEmail.trim().toLowerCase();
   const secret = getAuthSecret(locals);
-  return computeHmacHex(secret, "kantorei-ics-calendar-v1");
+  const emailB64 = base64UrlEncodeUtf8(normalizedEmail);
+  const sig = await computeHmacHex(secret, `ics:${normalizedEmail}`);
+  return `${emailB64}.${sig}`;
 }
 
 export async function verifyCalendarFeedToken(
   providedToken: string | null,
   locals?: App.Locals
-): Promise<boolean> {
-  if (!providedToken) return false;
-  const expected = await getCalendarFeedToken(locals);
-  if (providedToken.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) {
-    diff |= providedToken.charCodeAt(i) ^ expected.charCodeAt(i);
+): Promise<{ valid: boolean; email: string | null }> {
+  if (!providedToken) return { valid: false, email: null };
+  const trimmed = providedToken.trim();
+  const dotIdx = trimmed.indexOf(".");
+  if (dotIdx <= 0 || dotIdx === trimmed.length - 1 || trimmed.indexOf(".", dotIdx + 1) !== -1) {
+    return { valid: false, email: null };
   }
-  return diff === 0;
+
+  const emailB64 = trimmed.slice(0, dotIdx);
+  const providedSig = trimmed.slice(dotIdx + 1);
+  const decodedEmail = base64UrlDecodeUtf8(emailB64)?.trim().toLowerCase() ?? "";
+  if (!decodedEmail || !decodedEmail.includes("@") || decodedEmail.length > 254) {
+    return { valid: false, email: null };
+  }
+
+  const secret = getAuthSecret(locals);
+  const expectedSig = await computeHmacHex(secret, `ics:${decodedEmail}`);
+  if (!constantTimeEqual(providedSig, expectedSig)) {
+    return { valid: false, email: null };
+  }
+
+  return { valid: true, email: decodedEmail };
 }
 
 interface ParsedClockTime {

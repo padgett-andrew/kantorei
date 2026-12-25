@@ -2,18 +2,11 @@
   "sizes": {
     "roots": ["src", "scripts"],
     "extensions": [".ts", ".tsx", ".mjs", ".astro", ".css"],
-    "targetLimit": 400,
-    "allowlist": {
-      "scripts/init-sheets.mjs": {
-        "maxLines": 1370,
-        "expires": "2027-06-01",
-        "reason": "Legacy standalone Google Sheets seed/provisioning CLI; split seed data before adding logic"
-      }
-    }
+    "targetLimit": 400
   },
   "hygiene": {
     "nodeVersionFile": ".node-version",
-    "wranglerFiles": ["wrangler.jsonc"],
+    "wranglerFiles": ["wrangler.jsonc", "wrangler.demo.jsonc"],
     "minCompatibilityDate": "2026-11-01",
     "requirePreviewUrls": true
   },

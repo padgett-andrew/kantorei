@@ -1,3 +1,6 @@
+import type React from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { acquireBodyScrollLock } from "../../../lib/body-scroll-lock";
 import {
   cancelSwipe,
   createIdleSwipeState,
@@ -6,10 +9,7 @@ import {
   moveSwipe,
   type SheetSwipeState,
   startSwipe,
-} from "@apadgett/design/swipe";
-import type React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { acquireBodyScrollLock } from "../../../lib/body-scroll-lock";
+} from "../../../lib/sheet-swipe";
 
 function prefersReducedMotion(): boolean {
   return (
@@ -120,7 +120,7 @@ export function useBottomSheetSwipe() {
     };
   }, [showMoreMenu, closeWithAnimation]);
 
-  // Pointer event handlers for Grab Handle and Header powered by @apadgett/design/swipe
+  // Pointer event handlers for Grab Handle and Header powered by local sheet-swipe helper
   const handlePointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
     source: "handle" | "header"
@@ -206,7 +206,7 @@ export function useBottomSheetSwipe() {
     setDragY(0);
   };
 
-  // Content touch drag interception when scrolled to top (powered by @apadgett/design/swipe)
+  // Content touch drag interception when scrolled to top (powered by local sheet-swipe helper)
   useEffect(() => {
     if (!showMoreMenu) return;
     const sheet = sheetRef.current;

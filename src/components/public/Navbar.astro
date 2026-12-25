@@ -4,6 +4,7 @@ interface Props {
   currentPath?: string;
   isSignedIn?: boolean;
   solid?: boolean;
+  embedded?: boolean;
   facebookUrl?: string;
   instagramUrl?: string;
   youtubeUrl?: string;
@@ -14,6 +15,7 @@ const {
   currentPath = '/',
   isSignedIn = false,
   solid = false,
+  embedded = false,
   facebookUrl = 'https://www.facebook.com/kantoreimn',
   instagramUrl = 'https://www.instagram.com/kantorei_mn',
   youtubeUrl = 'https://www.youtube.com/@kantoreiMN',
@@ -21,9 +23,10 @@ const {
 
 const navLinks = [
   { href: '/', label: 'Home' },
-  { href: '/concerts', label: 'Concerts & Tickets' },
+  { href: '/concerts', label: 'Concerts' },
   { href: '/media', label: 'Media' },
   { href: '/about', label: 'About' },
+  { href: '/auditions', label: 'Auditions' },
   { href: '/support', label: 'Support' },
   { href: isSignedIn ? '/portal' : '/login', label: isSignedIn ? 'Singer Portal' : 'Singer Login' },
 ];
@@ -33,7 +36,8 @@ const navLinks = [
   id="site-header"
   data-solid={solid ? 'true' : undefined}
   class:list={[
-    'fixed top-0 inset-x-0 z-50 transition-shadow duration-200 border-b text-white',
+    'inset-x-0 z-50 transition-shadow duration-200 border-b text-white',
+    embedded ? 'relative' : 'fixed top-0',
     solid
       ? 'border-white/10 bg-[#0B131E] shadow-md'
       : 'border-transparent bg-transparent',
@@ -50,7 +54,7 @@ const navLinks = [
       />
     </a>
 
-    <nav class="hidden items-center gap-6 lg:gap-8 md:flex" aria-label="Primary">
+    <nav class="hidden items-center gap-5 lg:gap-7 md:flex" aria-label="Primary">
       {navLinks.map((link) => {
         const active =
           link.href === '/'
@@ -60,10 +64,10 @@ const navLinks = [
           <a
             href={link.href}
             class:list={[
-              'text-xs font-medium uppercase tracking-[0.16em] transition-colors',
+              'text-xs font-medium uppercase tracking-[0.15em] transition-colors whitespace-nowrap',
               active
-                ? 'text-white underline decoration-gold-400 decoration-2 underline-offset-8'
-                : 'text-zinc-200 hover:text-white',
+                ? 'text-white underline decoration-copper-400 decoration-2 underline-offset-8'
+                : 'text-stone-200 hover:text-white',
             ]}
           >
             {link.label}
@@ -72,9 +76,9 @@ const navLinks = [
       })}
     </nav>
 
-    <div class="hidden items-center gap-4 md:flex">
+    <div class="hidden items-center gap-3 md:flex">
       <!-- Social Media Channels -->
-      <div class="flex items-center gap-1 border-r border-white/15 pr-3 text-zinc-300">
+      <div class="hidden xl:flex items-center gap-1 border-r border-white/15 pr-3 text-stone-300">
         {facebookUrl && (
           <a
             href={facebookUrl}
@@ -121,7 +125,7 @@ const navLinks = [
 
       <a
         href="/concerts"
-        class="rounded-sm bg-copper-600 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-white shadow-xs transition hover:bg-copper-700"
+        class="rounded-sm bg-copper-600 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-white shadow-xs transition hover:bg-copper-700 whitespace-nowrap"
       >
         Buy Tickets
       </a>
@@ -130,7 +134,7 @@ const navLinks = [
     <!-- Editorial Minimal Mobile Menu Toggle -->
     <details id="mobile-nav-details" class="group/menu relative md:hidden">
       <summary
-        class="flex min-h-[44px] min-w-[44px] cursor-pointer list-none items-center gap-2 border-0 bg-[#0B131E]/85 px-2.5 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-ivory-100 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-300/70 rounded-md select-none"
+        class="flex min-h-[44px] min-w-[44px] cursor-pointer list-none items-center gap-2 border-0 bg-[#0B131E]/85 px-2.5 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-ivory-100 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper-300/70 rounded-sm select-none"
         aria-label="Toggle navigation menu"
       >
         <span>MENU</span>
@@ -153,12 +157,12 @@ const navLinks = [
       ></div>
 
       <!-- Dropdown Panel in Rich Slate -->
-      <div class="absolute right-0 mt-3 w-64 z-50 rounded-xl border border-white/10 bg-[#0B131E]/98 p-4 shadow-2xl backdrop-blur-xl">
+      <div class="absolute right-0 mt-3 w-64 z-50 rounded-sm border border-white/10 bg-[#0B131E]/98 p-4 shadow-2xl backdrop-blur-xl">
         <div class="flex flex-col gap-1.5">
           {navLinks.map((link) => (
             <a
               href={link.href}
-              class="min-h-[44px] flex items-center rounded-lg px-3.5 py-2.5 text-sm font-medium uppercase tracking-[0.14em] text-zinc-200 hover:bg-white/10 hover:text-white transition-colors"
+              class="min-h-[44px] flex items-center rounded-sm px-3.5 py-2.5 text-sm font-medium uppercase tracking-[0.14em] text-stone-200 hover:bg-white/10 hover:text-white transition-colors"
             >
               {link.label}
             </a>
@@ -170,7 +174,7 @@ const navLinks = [
           >
             Buy Tickets
           </a>
-          <div class="mt-3 flex items-center justify-center gap-3 border-t border-white/10 pt-3 text-zinc-400">
+          <div class="mt-3 flex items-center justify-center gap-3 border-t border-white/10 pt-3 text-stone-400">
             {facebookUrl && (
               <a
                 href={facebookUrl}

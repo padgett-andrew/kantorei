@@ -1,10 +1,12 @@
 ---
 import '../styles/global.css';
 import PortalNav from '../components/portal/PortalNav.astro';
+import DemoPersonaBar from '../components/portal/DemoPersonaBar';
 import DevPersonaSwitcher from '../components/portal/DevPersonaSwitcher';
 import MobileBottomNav from '../components/portal/MobileBottomNav';
 import OfflineStatusBanner from '../components/portal/OfflineStatusBanner';
-import { getCalendarId } from '../lib/env';
+import { PUBLIC_DEMO_PERSONAS } from '../lib/auth';
+import { getCalendarId, isPublicDemoMode } from '../lib/env';
 import { formatDevPersonaLabel } from '../lib/domain/portal-privacy';
 import { getPortalConfig } from '../lib/providers/google/sheets-config';
 import { getRoster } from '../lib/providers/google/sheets-operations';
@@ -23,7 +25,8 @@ if (!singer) {
 
 const config = await getPortalConfig(Astro.locals);
 const choirName = config.Choir_Name || 'Kantorei';
-const isDevPreview = Boolean(Astro.locals.isDevPreview);
+const isPublicDemo = isPublicDemoMode(Astro.locals);
+const isDevPreview = !isPublicDemo && Boolean(Astro.locals.isDevPreview);
 const isAdmin = singer.role === 'Admin';
 const workspace = getWorkspaceLinks(isAdmin, config, Astro.locals);
 const calendarId = getCalendarId(Astro.locals);
@@ -65,7 +68,6 @@ if (isDevPreview) {
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/images/kantorei-logo-transparent.png" />
-    <link rel="apple-touch-icon" href="/images/kantorei-logo-transparent.webp" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#FAF7F2" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -82,6 +84,13 @@ if (isDevPreview) {
       Skip to main content
     </a>
     <div>
+      {isPublicDemo && (
+        <DemoPersonaBar
+          client:load
+          currentEmail={singer.email}
+          personas={PUBLIC_DEMO_PERSONAS}
+        />
+      )}
       {isDevPreview && (
         <DevPersonaSwitcher client:load currentSinger={singer} personas={devPersonas} />
       )}

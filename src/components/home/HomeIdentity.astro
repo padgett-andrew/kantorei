@@ -20,28 +20,14 @@ const { choirName, visionStatement, missionStatement, aboutBlurb } = Astro.props
       <h2 class="font-editorial text-4xl font-bold text-navy-950 sm:text-5xl">
         {visionStatement}
       </h2>
-      <p class="text-base leading-relaxed text-zinc-700 sm:text-lg">
+      <p class="text-base leading-relaxed text-stone-700 sm:text-lg">
         {aboutBlurb}
       </p>
 
-      <!-- Official Mission & Vision Statements -->
-      <div class="mt-6 grid gap-4 pt-2 sm:grid-cols-2">
+      <!-- Official Mission Statement (Vision already anchors the heading above) -->
+      <div class="mt-6 pt-2">
         <div
-          class="rounded-2xl border border-zinc-200 bg-ivory-100 p-5 sm:p-6"
-        >
-          <span
-            class="text-xs font-bold uppercase tracking-[0.18em] text-copper-600"
-          >
-            Our Vision
-          </span>
-          <p
-            class="mt-2 font-editorial text-xl font-bold leading-snug text-navy-950"
-          >
-            {visionStatement}
-          </p>
-        </div>
-        <div
-          class="rounded-2xl border border-zinc-200 bg-ivory-100 p-5 sm:p-6"
+          class="rounded-sm border border-stone-200/90 border-l-2 border-l-copper-600 bg-ivory-100 p-5 sm:p-6"
         >
           <span
             class="text-xs font-bold uppercase tracking-[0.18em] text-copper-600"
@@ -59,13 +45,13 @@ const { choirName, visionStatement, missionStatement, aboutBlurb } = Astro.props
       <div class="pt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
         <a
           href="/about"
-          class="inline-flex items-center gap-1.5 text-sm font-semibold text-navy-900 underline decoration-gold-500 decoration-2 underline-offset-4"
+          class="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 text-sm font-semibold text-navy-900 underline decoration-copper-500 decoration-2 underline-offset-4"
         >
-          Learn more about our artistic leadership & history →
+          Learn more about our artistic leadership &amp; history →
         </a>
         <a
           href="/auditions"
-          class="inline-flex items-center gap-1.5 text-sm font-semibold text-gold-600 hover:text-navy-950 underline decoration-gold-400 decoration-2 underline-offset-4"
+          class="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 text-sm font-semibold text-copper-600 hover:text-navy-950 underline decoration-copper-400 decoration-2 underline-offset-4"
         >
           Audition for {choirName} →
         </a>
@@ -73,7 +59,7 @@ const { choirName, visionStatement, missionStatement, aboutBlurb } = Astro.props
     </div>
 
     <div class="flex flex-col gap-4 lg:col-span-5">
-      <div class="rounded-2xl border border-zinc-200 bg-ivory-100 p-5 sm:p-6">
+      <div class="rounded-sm border border-stone-200/90 bg-ivory-100 p-5 sm:p-6">
         <span
           class="text-xs font-bold uppercase tracking-[0.18em] text-copper-600"
         >
@@ -87,11 +73,11 @@ const { choirName, visionStatement, missionStatement, aboutBlurb } = Astro.props
         </p>
       </div>
 
-      <div class="rounded-2xl border border-zinc-200 bg-ivory-100 p-5 sm:p-6">
+      <div class="rounded-sm border border-stone-200/90 bg-ivory-100 p-5 sm:p-6">
         <span
           class="text-xs font-bold uppercase tracking-[0.18em] text-copper-600"
         >
-          Vocal Health & Outreach
+          Vocal Health &amp; Outreach
         </span>
         <p
           class="mt-2 font-editorial text-xl font-bold leading-snug text-navy-950"
@@ -103,4 +89,3 @@ const { choirName, visionStatement, missionStatement, aboutBlurb } = Astro.props
     </div>
   </div>
 </section>
-

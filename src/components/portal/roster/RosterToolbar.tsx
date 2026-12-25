@@ -112,18 +112,14 @@ export default function RosterToolbar({
               </button>
             )}
 
-            {/* Choir Sheet Link (Desktop) */}
-            {(sheetUrl || masterSheetUrl) && (
+            {/* Choir Sheet Link (Admin Desktop Only) */}
+            {isAdmin && (sheetUrl || masterSheetUrl) && (
               <a
                 href={sheetUrl || masterSheetUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hidden min-h-[38px] items-center gap-1.5 rounded-sm border border-stone-300 bg-white px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.13em] text-stone-700 transition hover:border-navy-950 hover:text-navy-950 sm:inline-flex"
-                title={
-                  isAdmin
-                    ? "Open Choir Google Sheet (Edit Access)"
-                    : "Open Choir Google Sheet (View Access)"
-                }
+                title="Open Choir Google Sheet (Edit Access)"
               >
                 <span>Choir Sheet</span>
                 <ExternalLink className="h-3 w-3 text-stone-400" />

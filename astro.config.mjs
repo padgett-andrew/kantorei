@@ -7,7 +7,7 @@ const isProd =
   globalThis.process?.argv?.includes("build") || globalThis.process?.env?.NODE_ENV === "production";
 
 export default defineConfig({
-  site: "https://kantorei.net",
+  site: "https://kantoreimn.org",
   server: {
     port: 4321,
   },

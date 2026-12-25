@@ -30,12 +30,19 @@ function rel(filePath: string): string {
 const PUBLIC_ROUTE_ALLOWLIST: ReadonlyMap<string, string> = new Map([
   ["src/pages/api/auditions/submit.ts", "Public audition inquiry form with honeypot"],
   ["src/pages/api/auth/dev-bypass.ts", "DEV-only persona switcher gated by isDevPreviewEnabled()"],
+  [
+    "src/pages/api/auth/demo-persona.ts",
+    "Zero-PII public demo role switcher strictly gated by fail-closed isPublicDemoMode()",
+  ],
   ["src/pages/api/auth/google.ts", "Public Google OAuth PKCE initiation"],
   ["src/pages/api/auth/google/callback.ts", "Public Google OAuth PKCE callback"],
   ["src/pages/api/auth/logout.ts", "Session logout endpoint"],
   ["src/pages/api/auth/otp/send.ts", "Public email OTP initiation (enumeration-safe)"],
   ["src/pages/api/auth/otp/verify.ts", "Public email OTP verification"],
-  ["src/pages/api/calendar.ics.ts", "HMAC feed-token authenticated iCalendar feed"],
+  [
+    "src/pages/api/calendar.ics.ts",
+    "Per-singer revocable HMAC feed-token authenticated iCalendar feed",
+  ],
   ["src/pages/api/health.ts", "Unauthenticated uptime probe (zero secret leakage)"],
   ["src/pages/api/subscribe.ts", "Public Friends of Kantorei MailerLite signup"],
   [
@@ -51,6 +58,14 @@ const PUBLIC_ROUTE_ALLOWLIST: ReadonlyMap<string, string> = new Map([
 
 describe("Architecture & Auth Invariants", () => {
   describe("1. Route Authentication & DEV_PREVIEW_BYPASS Guardrails", () => {
+    it("keeps zero runtime imports of @apadgett/design anywhere in src/", () => {
+      const srcFiles = collectFiles(SRC_DIR, new Set([".ts", ".tsx", ".astro", ".css"]));
+      const violations = srcFiles
+        .filter((file) => /\bfrom\s+["']@apadgett\/design\b/.test(fs.readFileSync(file, "utf8")))
+        .map(rel);
+      expect(violations).toEqual([]);
+    });
+
     it("enforces requireSinger() or requireAdmin() in every non-allowlisted /api/* and /portal/* route", () => {
       const apiFiles = collectFiles(path.join(SRC_DIR, "pages", "api"), new Set([".ts"]));
       const portalFiles = collectFiles(
