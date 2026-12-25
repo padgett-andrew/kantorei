@@ -1,6 +1,10 @@
 import type { APIRoute } from "astro";
 import { SubscribeRequestSchema } from "../../lib/domain/schemas-public";
 import { addNewsletterSubscriber } from "../../lib/providers/newsletter";
+import { checkPublicFormRateLimit } from "../../lib/public-rate-limit";
+
+const SUBSCRIBE_MAX_REQUESTS_PER_WINDOW = 10;
+const SUBSCRIBE_RATE_WINDOW_SECONDS = 900;
 
 export const POST: APIRoute = async ({ request, locals }) => {
   let body: Record<string, unknown> = {};
@@ -39,7 +43,31 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  // 2. Validate request parameters
+  // 2. Per-IP edge rate limit against newsletter abuse
+  const rateLimit = await checkPublicFormRateLimit({
+    bucket: "subscribe",
+    request,
+    maxRequests: SUBSCRIBE_MAX_REQUESTS_PER_WINDOW,
+    windowSeconds: SUBSCRIBE_RATE_WINDOW_SECONDS,
+    locals,
+  });
+  if (!rateLimit.allowed) {
+    return new Response(
+      JSON.stringify({
+        ok: false,
+        error: "Too many newsletter signup attempts. Please try again in a few minutes.",
+      }),
+      {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Retry-After": String(rateLimit.retryAfterSeconds),
+        },
+      }
+    );
+  }
+
+  // 3. Validate request parameters
   const parsed = SubscribeRequestSchema.safeParse(body);
   if (!parsed.success) {
     const firstError = parsed.error.issues[0]?.message || "Invalid subscription details";
@@ -51,7 +79,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const { email, name, source } = parsed.data;
 
-  // 3. Dispatch subscriber to the active newsletter provider (MailerLite or Mailchimp)
+  // 4. Dispatch subscriber to the active newsletter provider (MailerLite or Mailchimp)
   try {
     const subRes = await addNewsletterSubscriber(
       {
@@ -83,10 +111,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
       { status: 200, headers: { "Content-Type": "application/json" } }
     );
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Subscription error";
-    return new Response(JSON.stringify({ ok: false, error: message }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+    console.error("[Subscribe Error]", err);
+    return new Response(
+      JSON.stringify({
+        ok: false,
+        error: "Unable to complete your newsletter signup right now. Please try again shortly.",
+      }),
+      {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      }
+    );
   }
 };

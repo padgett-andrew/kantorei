@@ -17,7 +17,7 @@ import {
 } from "../../domain/schemas-public";
 import { mergeAndSortConcerts, sortConcertsByDate } from "../../domain/tickettailor-merge";
 import { getTodayIso } from "../../domain/utils";
-import { isSandboxSheetMode } from "../../env";
+import { isPublicDemoMode, isSandboxSheetMode } from "../../env";
 import { fetchYouTubeChannelMedia } from "../media";
 import { fetchTicketTailorEvents } from "../tickettailor/tickettailor-api";
 import { isBlankRow, padRow, readSheetValues } from "./client";
@@ -88,10 +88,12 @@ export async function getConcertsWithWarnings(
 
 export async function getConcerts(locals?: App.Locals): Promise<ConcertEvent[]> {
   let ttConcerts: ConcertEvent[] = [];
-  try {
-    ttConcerts = await fetchTicketTailorEvents(locals);
-  } catch (err) {
-    console.warn("[Concerts] Error checking Ticket Tailor API, falling back to sheet:", err);
+  if (!isPublicDemoMode(locals)) {
+    try {
+      ttConcerts = await fetchTicketTailorEvents(locals);
+    } catch (err) {
+      console.warn("[Concerts] Error checking Ticket Tailor API, falling back to sheet:", err);
+    }
   }
 
   const { concerts: sheetConcerts } = await getConcertsWithWarnings(locals);
@@ -145,13 +147,15 @@ export async function getMediaWithWarnings(
 }
 
 export async function getMedia(locals?: App.Locals): Promise<MediaItem[]> {
-  try {
-    const ytMedia = await fetchYouTubeChannelMedia(locals);
-    if (ytMedia.length > 0) {
-      return ytMedia;
+  if (!isPublicDemoMode(locals)) {
+    try {
+      const ytMedia = await fetchYouTubeChannelMedia(locals);
+      if (ytMedia.length > 0) {
+        return ytMedia;
+      }
+    } catch (err) {
+      console.warn("[Media] Error fetching live YouTube media, falling back to sheet:", err);
     }
-  } catch (err) {
-    console.warn("[Media] Error fetching live YouTube media, falling back to sheet:", err);
   }
 
   const { media } = await getMediaWithWarnings(locals);

@@ -2,13 +2,15 @@
 import '../styles/global.css';
 import Navbar from '../components/public/Navbar.astro';
 import Footer from '../components/public/Footer.astro';
+import DemoPersonaBar from '../components/portal/DemoPersonaBar';
+import { PUBLIC_DEMO_PERSONAS } from '../lib/auth';
+import { isPublicDemoMode } from '../lib/env';
 import { getPortalConfig } from '../lib/providers/google/sheets-config';
 import {
   getSiteUrl,
   toAbsoluteUrl,
   buildMusicGroupSchema,
   serializeJsonLd,
-  DEFAULT_SEO_KEYWORDS,
 } from '../lib/domain/seo';
 
 interface Props {
@@ -17,7 +19,6 @@ interface Props {
   canonicalUrl?: string;
   ogImage?: string;
   ogType?: 'website' | 'music.musical_work' | 'article';
-  keywords?: string;
   noindex?: boolean;
   solidNavbar?: boolean;
   structuredData?: Record<string, unknown> | Record<string, unknown>[];
@@ -25,11 +26,10 @@ interface Props {
 
 const {
   title,
-  description = 'Founded in 1988 by Axel Theimer and led by Artistic Director Adam Reinwald, Kantorei is one of the premier a cappella choral ensembles in the Twin Cities, Minnesota.',
+  description: customDescription,
   canonicalUrl: customCanonical,
   ogImage: customOgImage,
   ogType = 'website',
-  keywords = DEFAULT_SEO_KEYWORDS,
   noindex = false,
   solidNavbar = false,
   structuredData,
@@ -37,7 +37,13 @@ const {
 
 const config = await getPortalConfig(Astro.locals);
 const choirName = config.Choir_Name || 'Kantorei';
+const conductorName = config.Conductor_Name || 'Adam Reinwald';
+const description =
+  customDescription ||
+  `Founded in 1988 by Axel Theimer and led by Artistic Director ${conductorName}, ${choirName} is one of the premier a cappella choral ensembles in the Twin Cities, Minnesota.`;
+const isPublicDemo = isPublicDemoMode(Astro.locals);
 const isSignedIn = Boolean(Astro.locals.singer);
+const effectiveNoindex = noindex || isPublicDemo;
 const siteUrl = getSiteUrl(Astro.locals);
 
 // Format page title cleanly: avoid "Kantorei | Kantorei" if title already contains the choir name
@@ -69,10 +75,9 @@ const allJsonLd = [baseOrganizationSchema, ...extraSchemas];
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
-    <meta name="keywords" content={keywords} />
     <link rel="canonical" href={canonicalUrl} />
 
-    {noindex ? (
+    {effectiveNoindex ? (
       <meta name="robots" content="noindex, nofollow" />
     ) : (
       <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
@@ -87,7 +92,6 @@ const allJsonLd = [baseOrganizationSchema, ...extraSchemas];
     <!-- Favicon & PWA Icons -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/images/kantorei-logo-transparent.png" />
-    <link rel="apple-touch-icon" href="/images/kantorei-logo-transparent.webp" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#0c1524" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -117,22 +121,43 @@ const allJsonLd = [baseOrganizationSchema, ...extraSchemas];
       <script type="application/ld+json" set:html={serializeJsonLd(schema)} />
     ))}
   </head>
-  <body class="flex min-h-screen flex-col bg-[#0B131E] text-zinc-900 antialiased selection:bg-copper-500 selection:text-white">
+  <body class="flex min-h-screen flex-col bg-[#0B131E] text-stone-900 antialiased selection:bg-copper-500 selection:text-white">
     <a
       href="#main-content"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-100 focus:rounded-lg focus:bg-copper-600 focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:shadow-xl focus:ring-2 focus:ring-white focus:outline-none"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-100 focus:rounded-sm focus:bg-copper-600 focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:shadow-xl focus:ring-2 focus:ring-white focus:outline-none"
     >
       Skip to main content
     </a>
-    <Navbar
-      choirName={choirName}
-      currentPath={Astro.url.pathname}
-      isSignedIn={isSignedIn}
-      solid={solidNavbar}
-      facebookUrl={config.Facebook_URL}
-      instagramUrl={config.Instagram_URL}
-      youtubeUrl={config.YouTube_URL}
-    />
+    {isPublicDemo ? (
+      <div class="fixed top-0 inset-x-0 z-50">
+        <DemoPersonaBar
+          client:load
+          currentEmail={Astro.locals.singer?.email}
+          personas={PUBLIC_DEMO_PERSONAS}
+          showPortalLink={true}
+        />
+        <Navbar
+          choirName={choirName}
+          currentPath={Astro.url.pathname}
+          isSignedIn={isSignedIn}
+          solid={solidNavbar}
+          embedded={true}
+          facebookUrl={config.Facebook_URL}
+          instagramUrl={config.Instagram_URL}
+          youtubeUrl={config.YouTube_URL}
+        />
+      </div>
+    ) : (
+      <Navbar
+        choirName={choirName}
+        currentPath={Astro.url.pathname}
+        isSignedIn={isSignedIn}
+        solid={solidNavbar}
+        facebookUrl={config.Facebook_URL}
+        instagramUrl={config.Instagram_URL}
+        youtubeUrl={config.YouTube_URL}
+      />
+    )}
     <main id="main-content" class="flex-1 bg-[#FAF7F2]">
       <slot />
     </main>

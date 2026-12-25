@@ -21,7 +21,13 @@ const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/calendar.readonly",
 ].join(" ");
 
-let cachedAccessToken: { token: string; expiresAt: number } | null = null;
+const cachedAccessTokens = new Map<string, { token: string; expiresAt: number }>();
+const inFlightAccessTokens = new Map<string, Promise<string>>();
+
+export function clearGoogleTokenCache(): void {
+  cachedAccessTokens.clear();
+  inFlightAccessTokens.clear();
+}
 
 const DEFAULT_GOOGLE_FETCH_TIMEOUT_MS = 8_000;
 const MAX_RETRY_DELAY_MS = 2_000;
@@ -99,49 +105,62 @@ export async function fetchWithRetry(
 }
 
 export async function getGoogleAccessToken(locals?: App.Locals): Promise<string> {
-  if (cachedAccessToken && cachedAccessToken.expiresAt > Date.now() + 60_000) {
-    return cachedAccessToken.token;
-  }
-
-  const clientEmail = getEnv("GOOGLE_SERVICE_ACCOUNT_EMAIL", locals);
-  const rawPrivateKey = getEnv("GOOGLE_PRIVATE_KEY", locals);
+  const clientEmail = getEnv("GOOGLE_SERVICE_ACCOUNT_EMAIL", locals).trim();
+  const rawPrivateKey = getEnv("GOOGLE_PRIVATE_KEY", locals).trim();
   if (!clientEmail || !rawPrivateKey) {
     throw new Error("Missing Google Service Account credentials.");
   }
 
-  const normalizedPem = rawPrivateKey.replace(/\\n/g, "\n");
-  const privateKey = await importPKCS8(normalizedPem, "RS256");
-  const nowSec = Math.floor(Date.now() / 1000);
-
-  const assertion = await new SignJWT({ scope: GOOGLE_SCOPES })
-    .setProtectedHeader({ alg: "RS256", typ: "JWT" })
-    .setIssuer(clientEmail)
-    .setSubject(clientEmail)
-    .setAudience("https://oauth2.googleapis.com/token")
-    .setIssuedAt(nowSec - 30) // 30s skew tolerance for edge-to-Google clock drift
-    .setExpirationTime(nowSec + 300) // 5 minutes (assertion is exchanged immediately)
-    .sign(privateKey);
-
-  const res = await fetchWithRetry("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion,
-    }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Google OAuth token exchange failed (${res.status}): ${errText}`);
+  const cached = cachedAccessTokens.get(clientEmail);
+  if (cached && cached.expiresAt > Date.now() + 60_000) {
+    return cached.token;
   }
 
-  const payload = (await res.json()) as { access_token: string; expires_in: number };
-  cachedAccessToken = {
-    token: payload.access_token,
-    expiresAt: Date.now() + (payload.expires_in - 120) * 1000,
-  };
-  return payload.access_token;
+  const existingInFlight = inFlightAccessTokens.get(clientEmail);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const pending = (async () => {
+    const normalizedPem = rawPrivateKey.replace(/\\n/g, "\n");
+    const privateKey = await importPKCS8(normalizedPem, "RS256");
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    const assertion = await new SignJWT({ scope: GOOGLE_SCOPES })
+      .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+      .setIssuer(clientEmail)
+      .setSubject(clientEmail)
+      .setAudience("https://oauth2.googleapis.com/token")
+      .setIssuedAt(nowSec - 30) // 30s skew tolerance for edge-to-Google clock drift
+      .setExpirationTime(nowSec + 300) // 5 minutes (assertion is exchanged immediately)
+      .sign(privateKey);
+
+    const res = await fetchWithRetry("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Google OAuth token exchange failed (${res.status}): ${errText}`);
+    }
+
+    const payload = (await res.json()) as { access_token: string; expires_in: number };
+    cachedAccessTokens.set(clientEmail, {
+      token: payload.access_token,
+      expiresAt: Date.now() + (payload.expires_in - 120) * 1000,
+    });
+    return payload.access_token;
+  })().finally(() => {
+    inFlightAccessTokens.delete(clientEmail);
+  });
+
+  inFlightAccessTokens.set(clientEmail, pending);
+  return pending;
 }
 
 export async function readSheetValues(range: string, locals?: App.Locals): Promise<string[][]> {

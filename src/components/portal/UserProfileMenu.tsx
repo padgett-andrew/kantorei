@@ -7,10 +7,12 @@ import {
   Folder,
   Globe,
   LogOut,
+  RefreshCw,
   ShieldCheck,
   Users,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { handlePortalLogoutSubmit } from "../../lib/client-logout";
 import type { Singer } from "../../types/portal";
 
 interface Props {
@@ -20,6 +22,44 @@ interface Props {
   isSheetAdmin?: boolean;
   repertoireDriveUrl?: string;
   calendarUrl?: string;
+}
+
+function ProfileAvatar({
+  avatarUrl,
+  showImage,
+  initials,
+  sizeClass,
+  textClass,
+  onError,
+}: {
+  avatarUrl?: string;
+  showImage: boolean;
+  initials: string;
+  sizeClass: string;
+  textClass: string;
+  onError: () => void;
+}) {
+  return (
+    <span
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-ivory-100 ring-1 ring-stone-200 ${sizeClass}`}
+    >
+      {showImage ? (
+        <img
+          src={avatarUrl}
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={onError}
+          className="block h-full w-full object-cover object-center"
+        />
+      ) : (
+        <span
+          className={`flex h-full w-full items-center justify-center rounded-full bg-[#f9efe8] font-semibold text-copper-600 ${textClass}`}
+        >
+          {initials}
+        </span>
+      )}
+    </span>
+  );
 }
 
 export default function UserProfileMenu({
@@ -32,7 +72,23 @@ export default function UserProfileMenu({
   const resolvedSheetUrl = sheetUrl || masterSheetUrl;
   const [isOpen, setIsOpen] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [refreshingCache, setRefreshingCache] = useState(false);
+  const [cacheRefreshed, setCacheRefreshed] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  async function handleRefreshSiteData() {
+    if (refreshingCache) return;
+    setRefreshingCache(true);
+    try {
+      const res = await fetch("/api/admin/cache-purge", { method: "POST" });
+      if (res.ok) {
+        setCacheRefreshed(true);
+        setTimeout(() => window.location.reload(), 350);
+      }
+    } finally {
+      setRefreshingCache(false);
+    }
+  }
 
   const isOnLeave = singer.status === "On_Leave";
   const avatarUrl = singer.picture || singer.photoUrl;
@@ -93,6 +149,11 @@ export default function UserProfileMenu({
     "group flex min-h-10 items-center gap-3 px-4 py-2.5 text-sm text-stone-700 transition hover:bg-[#f5efe8] hover:text-navy-950 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-copper-600";
   const iconClass = "h-4 w-4 shrink-0 text-copper-600";
   const descriptionClass = "mt-0.5 text-xs leading-snug text-stone-500";
+  const refreshLabel = refreshingCache
+    ? "Refreshing Site Data…"
+    : cacheRefreshed
+      ? "Site Data Refreshed"
+      : "Refresh Site Data";
 
   return (
     <div className="relative ml-auto shrink-0" ref={menuRef}>
@@ -106,21 +167,14 @@ export default function UserProfileMenu({
           isOpen ? "border-copper-400 bg-white" : "border-stone-200/90 bg-white/60"
         }`}
       >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-ivory-100 ring-1 ring-stone-200">
-          {showImage ? (
-            <img
-              src={avatarUrl}
-              alt=""
-              referrerPolicy="no-referrer"
-              onError={() => setImgError(true)}
-              className="block h-full w-full object-cover object-center"
-            />
-          ) : (
-            <span className="flex h-full w-full items-center justify-center rounded-full bg-[#f9efe8] text-[11px] font-semibold text-copper-600">
-              {initials}
-            </span>
-          )}
-        </span>
+        <ProfileAvatar
+          avatarUrl={avatarUrl}
+          showImage={showImage}
+          initials={initials}
+          sizeClass="h-7 w-7"
+          textClass="text-[11px]"
+          onError={() => setImgError(true)}
+        />
         <span className="hidden min-w-0 truncate text-xs font-medium text-stone-800 sm:block">
           {singer.name}
         </span>
@@ -144,21 +198,14 @@ export default function UserProfileMenu({
           className="absolute right-0 top-full z-50 mt-2 max-h-[min(80vh,42rem)] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-sm border border-stone-200 bg-[#FAF7F2] text-stone-800 shadow-xl shadow-navy-950/10"
         >
           <div className="flex items-start gap-3 border-b border-stone-200/90 px-4 py-4">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-ivory-100 ring-1 ring-stone-200">
-              {showImage ? (
-                <img
-                  src={avatarUrl}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgError(true)}
-                  className="block h-full w-full object-cover object-center"
-                />
-              ) : (
-                <span className="flex h-full w-full items-center justify-center rounded-full bg-[#f9efe8] text-sm font-semibold text-copper-600">
-                  {initials}
-                </span>
-              )}
-            </span>
+            <ProfileAvatar
+              avatarUrl={avatarUrl}
+              showImage={showImage}
+              initials={initials}
+              sizeClass="h-11 w-11"
+              textClass="text-sm"
+              onError={() => setImgError(true)}
+            />
             <div className="min-w-0 flex-1 pt-0.5">
               <div className="flex items-start justify-between gap-2">
                 <p className="truncate font-editorial text-xl font-semibold leading-tight text-navy-950">
@@ -186,24 +233,48 @@ export default function UserProfileMenu({
                 <span>Leadership &amp; Workspace</span>
               </div>
               <div className="divide-y divide-stone-200/60">
-                <a
-                  role="menuitem"
-                  href={resolvedSheetUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={closeMenu}
-                  className={linkClass}
-                >
-                  <FileSpreadsheet className={iconClass} aria-hidden="true" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium">Choir Google Sheet</span>
-                    <span className={descriptionClass}>Roster, schedule, and configuration</span>
-                  </span>
-                  <ExternalLink
-                    className="h-3.5 w-3.5 shrink-0 text-stone-400"
-                    aria-hidden="true"
-                  />
-                </a>
+                {isSheetAdmin && (
+                  <a
+                    role="menuitem"
+                    href={resolvedSheetUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={closeMenu}
+                    className={linkClass}
+                  >
+                    <FileSpreadsheet className={iconClass} aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">Choir Google Sheet</span>
+                      <span className={descriptionClass}>Roster, schedule, and configuration</span>
+                    </span>
+                    <ExternalLink
+                      className="h-3.5 w-3.5 shrink-0 text-stone-400"
+                      aria-hidden="true"
+                    />
+                  </a>
+                )}
+                {isSheetAdmin && (
+                  <button
+                    role="menuitem"
+                    type="button"
+                    disabled={refreshingCache}
+                    onClick={handleRefreshSiteData}
+                    className={`${linkClass} w-full cursor-pointer text-left disabled:opacity-60`}
+                  >
+                    <RefreshCw
+                      className={`${iconClass} ${
+                        refreshingCache ? "animate-spin motion-reduce:animate-none" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{refreshLabel}</span>
+                      <span className={descriptionClass}>
+                        Pull fresh updates from Sheets &amp; Drive
+                      </span>
+                    </span>
+                  </button>
+                )}
                 {repertoireDriveUrl && (
                   <a
                     role="menuitem"
@@ -291,7 +362,12 @@ export default function UserProfileMenu({
             </div>
           </section>
 
-          <form method="POST" action="/api/auth/logout" className="p-2">
+          <form
+            method="POST"
+            action="/api/auth/logout"
+            onSubmit={handlePortalLogoutSubmit}
+            className="p-2"
+          >
             <button
               role="menuitem"
               type="submit"

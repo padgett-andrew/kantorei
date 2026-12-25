@@ -424,6 +424,9 @@ describe("Security Invariants", () => {
         "src/lib/providers/google/demo-org.ts",
         "src/lib/domain/handbook-content.ts",
         "scripts/init-sheets.mjs",
+        "scripts/sheets/schema-config.mjs",
+        "scripts/sheets/schema-ops.mjs",
+        "scripts/sheets/schema-public.mjs",
       ];
 
       for (const relPath of filesToAudit) {
@@ -459,6 +462,9 @@ describe("Security Invariants", () => {
       const driveAuditFiles = [
         ".env.example",
         "scripts/init-sheets.mjs",
+        "scripts/sheets/schema-config.mjs",
+        "scripts/sheets/schema-ops.mjs",
+        "scripts/sheets/schema-public.mjs",
         "scripts/verify-google.mjs",
         "docs/production-handover.md",
         "src/components/portal/music/utils.ts",

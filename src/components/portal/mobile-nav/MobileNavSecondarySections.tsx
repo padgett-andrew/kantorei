@@ -9,10 +9,13 @@ import {
   Heart,
   LogOut,
   Music,
+  RefreshCw,
   ShieldCheck,
   Ticket,
   Users,
 } from "lucide-react";
+import { useState } from "react";
+import { handlePortalLogoutSubmit } from "../../../lib/client-logout";
 
 interface Props {
   isLeaderOrAdmin: boolean;
@@ -33,6 +36,23 @@ export default function MobileNavSecondarySections({
   rowLinkClass,
   onNavigate,
 }: Props) {
+  const [refreshingCache, setRefreshingCache] = useState(false);
+  const [cacheRefreshed, setCacheRefreshed] = useState(false);
+
+  async function handleRefreshSiteData() {
+    if (refreshingCache) return;
+    setRefreshingCache(true);
+    try {
+      const res = await fetch("/api/admin/cache-purge", { method: "POST" });
+      if (res.ok) {
+        setCacheRefreshed(true);
+        setTimeout(() => window.location.reload(), 350);
+      }
+    } finally {
+      setRefreshingCache(false);
+    }
+  }
+
   return (
     <>
       {/* Section 2: Leadership & Workspace (Conditional) */}
@@ -99,21 +119,50 @@ export default function MobileNavSecondarySections({
             )}
 
             {isAdmin && (
-              <a
-                href="/portal/handbook?doc=admin-guide"
-                onClick={onNavigate}
-                className={rowLinkClass()}
-              >
-                <div className="flex items-center gap-3">
-                  <BookOpen className="h-4 w-4 shrink-0 text-copper-600" />
-                  <div>
-                    <p className="font-medium text-navy-950">Admin Operations Guide</p>
-                    <p className="text-xs text-stone-500">
-                      Maintenance &amp; permissions protocols
-                    </p>
+              <>
+                <button
+                  type="button"
+                  disabled={refreshingCache}
+                  onClick={handleRefreshSiteData}
+                  className={`${rowLinkClass()} w-full cursor-pointer text-left disabled:opacity-60`}
+                >
+                  <div className="flex items-center gap-3">
+                    <RefreshCw
+                      className={`h-4 w-4 shrink-0 text-copper-600 ${
+                        refreshingCache ? "animate-spin motion-reduce:animate-none" : ""
+                      }`}
+                    />
+                    <div>
+                      <p className="font-medium text-navy-950">
+                        {refreshingCache
+                          ? "Refreshing Site Data…"
+                          : cacheRefreshed
+                            ? "Site Data Refreshed"
+                            : "Refresh Site Data"}
+                      </p>
+                      <p className="text-xs text-stone-500">
+                        Pull fresh updates from Sheets &amp; Drive
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </a>
+                </button>
+
+                <a
+                  href="/portal/handbook?doc=admin-guide"
+                  onClick={onNavigate}
+                  className={rowLinkClass()}
+                >
+                  <div className="flex items-center gap-3">
+                    <BookOpen className="h-4 w-4 shrink-0 text-copper-600" />
+                    <div>
+                      <p className="font-medium text-navy-950">Admin Operations Guide</p>
+                      <p className="text-xs text-stone-500">
+                        Maintenance &amp; permissions protocols
+                      </p>
+                    </div>
+                  </div>
+                </a>
+              </>
             )}
 
             <a
@@ -184,7 +233,7 @@ export default function MobileNavSecondarySections({
 
       {/* Section 4: Sign Out */}
       <div className="mt-5 border-t border-stone-200/90 pt-3">
-        <form method="POST" action="/api/auth/logout">
+        <form method="POST" action="/api/auth/logout" onSubmit={handlePortalLogoutSubmit}>
           <button
             type="submit"
             className="flex min-h-[44px] w-full cursor-pointer items-center gap-3 rounded-sm px-3 py-2.5 text-sm font-medium text-stone-600 transition hover:bg-rose-50 hover:text-rose-800"

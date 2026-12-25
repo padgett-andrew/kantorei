@@ -31,7 +31,7 @@ const [config, schedule, absences, repertoire, feedToken, seatingCharts, bulleti
     getSchedule(Astro.locals),
     getAbsences(Astro.locals),
     getRepertoire(Astro.locals),
-    getCalendarFeedToken(Astro.locals),
+    getCalendarFeedToken(singer.email, Astro.locals),
     getSeatingCharts(Astro.locals),
     getBulletinMessages(Astro.locals),
     getRoster(Astro.locals),

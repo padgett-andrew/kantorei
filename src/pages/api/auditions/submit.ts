@@ -4,6 +4,10 @@ import { voicePartSchema } from "../../../lib/domain/schemas-portal";
 import { sendAuditionSubmissionEmail } from "../../../lib/providers/email/email-auditions";
 import { appendAuditionSubmission } from "../../../lib/providers/google/mutations-auditions";
 import { getPortalConfig } from "../../../lib/providers/google/sheets-config";
+import { checkPublicFormRateLimit } from "../../../lib/public-rate-limit";
+
+const AUDITION_MAX_SUBMISSIONS_PER_WINDOW = 5;
+const AUDITION_RATE_WINDOW_SECONDS = 900;
 
 const AuditionSubmissionSchema = z.object({
   name: z
@@ -60,6 +64,29 @@ export const POST: APIRoute = async ({ request, locals }) => {
           message: "Thank you for your audition submission!",
         }),
         { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    const rateLimit = await checkPublicFormRateLimit({
+      bucket: "auditions",
+      request,
+      maxRequests: AUDITION_MAX_SUBMISSIONS_PER_WINDOW,
+      windowSeconds: AUDITION_RATE_WINDOW_SECONDS,
+      locals,
+    });
+    if (!rateLimit.allowed) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: "Too many audition submissions from this connection. Please try again shortly.",
+        }),
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "Retry-After": String(rateLimit.retryAfterSeconds),
+          },
+        }
       );
     }
 

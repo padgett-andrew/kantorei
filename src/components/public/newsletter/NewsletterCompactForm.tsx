@@ -48,7 +48,7 @@ export default function NewsletterCompactForm({
             <button
               type="button"
               onClick={onReset}
-              className="mt-1 inline-flex min-h-[44px] sm:min-h-0 items-center cursor-pointer text-[11px] font-semibold text-gold-300 hover:text-white underline underline-offset-4 transition"
+              className="mt-1 inline-flex min-h-[44px] sm:min-h-0 items-center cursor-pointer text-[11px] font-semibold text-copper-300 hover:text-white underline underline-offset-4 transition"
             >
               Sign up another email
             </button>
@@ -82,7 +82,7 @@ export default function NewsletterCompactForm({
             placeholder="Enter your email"
             aria-label="Email address for Friends of Kantorei newsletter"
             disabled={status === "submitting"}
-            className="min-h-[44px] w-full rounded-full border border-zinc-700 bg-navy-900/90 py-2.5 pl-10 pr-4 text-base sm:text-sm text-ivory-100 placeholder-zinc-400 shadow-inner outline-hidden transition focus:border-gold-400 focus:ring-1 focus:ring-gold-400 disabled:opacity-50"
+            className="min-h-[44px] w-full rounded-full border border-zinc-700 bg-navy-900/90 py-2.5 pl-10 pr-4 text-base sm:text-sm text-ivory-100 placeholder-zinc-400 shadow-inner outline-hidden transition focus:border-copper-400 focus:ring-1 focus:ring-copper-400 disabled:opacity-50"
           />
         </div>
         <button

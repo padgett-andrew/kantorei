@@ -1,5 +1,11 @@
 import type { APIRoute } from "astro";
-import { extractGoogleId, getAuthSecret, getEnv, getEnvironmentMode } from "../../lib/env";
+import {
+  extractGoogleId,
+  getAuthSecret,
+  getEnv,
+  getEnvironmentMode,
+  isPublicDemoMode,
+} from "../../lib/env";
 import {
   checkGoogleDrive,
   checkGoogleSheets,
@@ -15,6 +21,7 @@ export interface HealthCheckResult {
   status: "healthy" | "degraded" | "unhealthy";
   timestamp: string;
   environment: string;
+  mode?: "public-demo";
   services: {
     authSecret?: ServiceCheckStatus;
     googleSheets: ServiceCheckStatus;
@@ -28,9 +35,12 @@ export interface HealthCheckResult {
 }
 
 const HEALTH_CACHE_TTL_MS = 30_000;
+const HEALTH_DEGRADED_CACHE_TTL_MS = 15_000;
 
 interface CachedHealthEntry {
   expiresAt: number;
+  statusCode: number;
+  cacheControl: string;
   body: string;
 }
 
@@ -56,6 +66,33 @@ function checkAuthSecret(
       criticalError: !allowDemo,
     };
   }
+}
+
+function buildPublicDemoHealthResponse(): Response {
+  const payload = JSON.stringify(
+    {
+      status: "healthy",
+      timestamp: new Date().toISOString(),
+      environment: "demo",
+      mode: "public-demo",
+      services: {
+        authSecret: { status: "ok" },
+        googleSheets: { status: "skipped", message: "Public demo mode (fictional fixtures)." },
+        googleDrive: { status: "skipped", message: "Public demo mode (fictional fixtures)." },
+        resend: { status: "skipped", message: "Public demo mode (fictional fixtures)." },
+      },
+    } satisfies HealthCheckResult,
+    null,
+    2
+  );
+
+  return new Response(payload, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "public, max-age=30, s-maxage=30",
+    },
+  });
 }
 
 function finalizeHealthResponse(params: {
@@ -85,10 +122,19 @@ function finalizeHealthResponse(params: {
     2
   );
 
-  const cacheable = !allowDemo && statusCode === 200;
-  if (cacheable) {
+  const isHealthy = statusCode === 200 && !hasDegradedError;
+  const cacheControl =
+    !allowDemo && isHealthy
+      ? "public, max-age=30, s-maxage=30"
+      : "no-store, no-cache, must-revalidate";
+
+  // Cache BOTH healthy (30s) and degraded/unhealthy (15s) probe snapshots in isolate memory
+  // so repeated unauthenticated /api/health calls cannot amplify upstream outages or exhaust quotas.
+  if (!allowDemo) {
     healthCache.set(cacheKey, {
-      expiresAt: Date.now() + HEALTH_CACHE_TTL_MS,
+      expiresAt: Date.now() + (isHealthy ? HEALTH_CACHE_TTL_MS : HEALTH_DEGRADED_CACHE_TTL_MS),
+      statusCode,
+      cacheControl,
       body: payload,
     });
   }
@@ -97,17 +143,12 @@ function finalizeHealthResponse(params: {
     status: statusCode,
     headers: {
       "Content-Type": "application/json",
-      "Cache-Control": cacheable
-        ? "public, max-age=30, s-maxage=30"
-        : "no-store, no-cache, must-revalidate",
+      "Cache-Control": cacheControl,
     },
   });
 }
 
-export const GET: APIRoute = async ({ locals }) => {
-  const mode = getEnvironmentMode(locals);
-  const allowDemo = mode === "development";
-
+async function runLiveProbes(locals: App.Locals, allowDemo: boolean) {
   const sheetId = extractGoogleId(getEnv("GOOGLE_SHEET_ID", locals));
   const hasGoogleCreds = Boolean(
     getEnv("GOOGLE_SERVICE_ACCOUNT_EMAIL", locals) && getEnv("GOOGLE_PRIVATE_KEY", locals)
@@ -119,22 +160,6 @@ export const GET: APIRoute = async ({ locals }) => {
   const mailerKey = getEnv("MAILERLITE_API_KEY", locals).trim();
   const mailchimpKey = getEnv("MAILCHIMP_API_KEY", locals).trim();
   const instagramTarget = resolveInstagramApiTarget(locals);
-
-  const authCheck = checkAuthSecret(locals, allowDemo);
-
-  const cacheKey = `${mode}:${authCheck.criticalError ? "noauth" : "authok"}:${hasLiveSheetId ? "live" : "none"}:${Boolean(driveId)}:${Boolean(resendKey)}:${Boolean(ttKey)}:${Boolean(mailerKey)}:${Boolean(mailchimpKey)}:${Boolean(instagramTarget)}`;
-  if (!allowDemo) {
-    const cached = healthCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return new Response(cached.body, {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "public, max-age=30, s-maxage=30",
-        },
-      });
-    }
-  }
 
   const sheetsCheck = await checkGoogleSheets({
     sheetId,
@@ -171,6 +196,63 @@ export const GET: APIRoute = async ({ locals }) => {
       checkMailchimp(mailchimpKey, allowDemo),
       checkInstagram(instagramTarget, allowDemo),
     ]);
+
+  return {
+    sheetsCheck,
+    driveCheck,
+    resendCheck,
+    ttCheck,
+    mailerCheck,
+    mailchimpCheck,
+    instagramCheck,
+  };
+}
+
+export const GET: APIRoute = async ({ locals }) => {
+  if (isPublicDemoMode(locals)) {
+    return buildPublicDemoHealthResponse();
+  }
+
+  const mode = getEnvironmentMode(locals);
+  const allowDemo = mode === "development";
+  const authCheck = checkAuthSecret(locals, allowDemo);
+
+  const sheetId = extractGoogleId(getEnv("GOOGLE_SHEET_ID", locals));
+  const hasLiveSheetId = Boolean(sheetId && sheetId !== "DEMO");
+  const cacheKey = [
+    mode,
+    authCheck.criticalError ? "noauth" : "authok",
+    hasLiveSheetId ? "live" : "none",
+    Boolean(extractGoogleId(getEnv("REPERTOIRE_DRIVE_FOLDER_ID", locals))),
+    Boolean(getEnv("RESEND_API_KEY", locals).trim()),
+    Boolean(getEnv("TICKET_TAILOR_API_KEY", locals).trim()),
+    Boolean(getEnv("MAILERLITE_API_KEY", locals).trim()),
+    Boolean(getEnv("MAILCHIMP_API_KEY", locals).trim()),
+    Boolean(resolveInstagramApiTarget(locals)),
+  ].join(":");
+
+  if (!allowDemo) {
+    const cached = healthCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return new Response(cached.body, {
+        status: cached.statusCode,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": cached.cacheControl,
+        },
+      });
+    }
+  }
+
+  const {
+    sheetsCheck,
+    driveCheck,
+    resendCheck,
+    ttCheck,
+    mailerCheck,
+    mailchimpCheck,
+    instagramCheck,
+  } = await runLiveProbes(locals, allowDemo);
 
   return finalizeHealthResponse({
     mode,

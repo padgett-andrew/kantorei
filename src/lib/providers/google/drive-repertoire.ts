@@ -1,11 +1,14 @@
 import type { DriveMusicFile, RepertoirePiece } from "../../../types/portal";
 import { cachedFetchJson } from "../../cache";
-import { extractGoogleId, hasGoogleServiceAccount } from "../../env";
+import { extractGoogleId, hasGoogleServiceAccount, isSandboxSheetMode } from "../../env";
 import { fetchWithRetry, getGoogleAccessToken } from "./client";
 import { demoStore } from "./demo-store";
 import { getDriveFileMetadata } from "./drive-docs";
 import { getPortalConfig } from "./sheets-config";
 import { type ConfiguredFolderTarget, parseRepertoireFolderTargets } from "./workspace-links";
+
+const DRIVE_LIST_MAX_PAGES = 10;
+const DRIVE_CONCURRENCY_LIMIT = 4;
 
 interface DriveFileItem {
   id: string;
@@ -16,6 +19,36 @@ interface DriveFileItem {
     targetId?: string;
     targetMimeType?: string;
   };
+}
+
+/**
+ * Bounded async worker pool capping concurrent outbound Google Drive requests
+ * (<= 4 in-flight) to stay well within Cloudflare Workers' 6-connection ceiling
+ * and avoid Drive 429 bursts on large repertoire archives.
+ */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const poolSize = Math.max(1, Math.min(limit, items.length));
+
+  async function runWorker(): Promise<void> {
+    while (nextIndex < items.length) {
+      const current = nextIndex;
+      nextIndex += 1;
+      const item = items[current];
+      if (item !== undefined) {
+        results[current] = await worker(item, current);
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: poolSize }, () => runWorker()));
+  return results;
 }
 
 function resolveDriveItem(item: DriveFileItem): {
@@ -81,31 +114,63 @@ function toDriveMusicFile(rawItem: DriveFileItem, prefixLabel?: string): DriveMu
   };
 }
 
-async function driveListQuery(query: string, locals?: App.Locals): Promise<DriveFileItem[]> {
-  const token = await getGoogleAccessToken(locals);
-  const params = new URLSearchParams({
-    q: query,
-    fields: "files(id,name,mimeType,size,shortcutDetails(targetId,targetMimeType))",
-    orderBy: "name",
-    pageSize: "200",
-    supportsAllDrives: "true",
-    includeItemsFromAllDrives: "true",
-  });
-
-  const res = await fetchWithRetry(
-    `https://www.googleapis.com/drive/v3/files?${params.toString()}`,
-    {
-      headers: { Authorization: `Bearer ${token}` },
+function partitionFolderChildren(items: DriveFileItem[]): {
+  files: DriveMusicFile[];
+  folders: { id: string; name: string }[];
+} {
+  const files: DriveMusicFile[] = [];
+  const folders: { id: string; name: string }[] = [];
+  for (const raw of items) {
+    const resolved = resolveDriveItem(raw);
+    if (resolved.mimeType === "application/vnd.google-apps.folder") {
+      folders.push({ id: resolved.id, name: resolved.name });
+    } else {
+      const musicFile = toDriveMusicFile(raw);
+      if (musicFile) files.push(musicFile);
     }
-  );
+  }
+  return { files, folders };
+}
 
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Google Drive list failed (${res.status}): ${errText}`);
+export async function driveListQuery(query: string, locals?: App.Locals): Promise<DriveFileItem[]> {
+  const token = await getGoogleAccessToken(locals);
+  const items: DriveFileItem[] = [];
+  let pageToken: string | undefined;
+
+  for (let page = 0; page < DRIVE_LIST_MAX_PAGES; page += 1) {
+    const params = new URLSearchParams({
+      q: query,
+      fields: "nextPageToken,files(id,name,mimeType,size,shortcutDetails(targetId,targetMimeType))",
+      orderBy: "name",
+      pageSize: "200",
+      supportsAllDrives: "true",
+      includeItemsFromAllDrives: "true",
+    });
+    if (pageToken) {
+      params.set("pageToken", pageToken);
+    }
+
+    const res = await fetchWithRetry(
+      `https://www.googleapis.com/drive/v3/files?${params.toString()}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Google Drive list failed (${res.status}): ${errText}`);
+    }
+
+    const data = (await res.json()) as { files?: DriveFileItem[]; nextPageToken?: string };
+    if (Array.isArray(data.files)) {
+      items.push(...data.files);
+    }
+    if (!data.nextPageToken) break;
+    pageToken = data.nextPageToken;
   }
 
-  const data = (await res.json()) as { files?: DriveFileItem[] };
-  return data.files ?? [];
+  return items;
 }
 
 async function resolveFolderConcertName(
@@ -128,6 +193,78 @@ async function resolveFolderConcertName(
   return fallbackConcertTitle;
 }
 
+async function scanSubfolder(params: {
+  folder: { id: string; name: string };
+  concertTitle: string;
+  rootFolderId: string;
+  singleRootWithoutFiles: boolean;
+  locals?: App.Locals;
+}): Promise<RepertoirePiece[]> {
+  const { folder, concertTitle, rootFolderId, singleRootWithoutFiles, locals } = params;
+  const escapedFolder = folder.id.replace(/'/g, "\\'");
+  const children = await driveListQuery(
+    `'${escapedFolder}' in parents and trashed = false`,
+    locals
+  );
+  const { files: directFiles, folders: nestedFolders } = partitionFolderChildren(children);
+
+  if (nestedFolders.length > 0) {
+    const nestedResults = await mapWithConcurrency(
+      nestedFolders,
+      DRIVE_CONCURRENCY_LIMIT,
+      async (nf) => {
+        const escapedNested = nf.id.replace(/'/g, "\\'");
+        const nestedRaw = await driveListQuery(
+          `'${escapedNested}' in parents and trashed = false`,
+          locals
+        );
+        return {
+          folder: nf,
+          files: nestedRaw
+            .map((item) => toDriveMusicFile(item))
+            .filter((f): f is DriveMusicFile => f !== null),
+        };
+      }
+    );
+
+    if (directFiles.length === 0) {
+      const groupTitle = singleRootWithoutFiles ? folder.name : concertTitle;
+      const groupId = singleRootWithoutFiles ? folder.id : rootFolderId;
+      return nestedResults
+        .filter((nr) => nr.files.length > 0)
+        .map((nr) => ({
+          folderId: nr.folder.id,
+          title: nr.folder.name,
+          concertId: groupId,
+          concertTitle: groupTitle,
+          files: nr.files,
+        }));
+    }
+
+    for (const nr of nestedResults) {
+      for (const f of nr.files) {
+        directFiles.push({
+          ...f,
+          name: `${nr.folder.name} — ${f.name}`,
+        });
+      }
+    }
+  }
+
+  if (directFiles.length === 0) return [];
+  const treatSubfolderAsConcert = singleRootWithoutFiles && directFiles.length > 3;
+
+  return [
+    {
+      folderId: folder.id,
+      title: folder.name,
+      concertId: treatSubfolderAsConcert ? folder.id : rootFolderId,
+      concertTitle: treatSubfolderAsConcert ? folder.name : concertTitle,
+      files: directFiles,
+    },
+  ];
+}
+
 async function scanConcertRootFolder(
   target: ConfiguredFolderTarget,
   fallbackConcertTitle: string,
@@ -142,97 +279,16 @@ async function scanConcertRootFolder(
     locals
   );
 
-  const rootMusicFiles: DriveMusicFile[] = [];
-  const subfolders: { id: string; name: string }[] = [];
+  const { files: rootMusicFiles, folders: subfolders } = partitionFolderChildren(rootChildren);
+  const singleRootWithoutFiles = totalRoots === 1 && rootMusicFiles.length === 0;
 
-  for (const raw of rootChildren) {
-    const resolved = resolveDriveItem(raw);
-    if (resolved.mimeType === "application/vnd.google-apps.folder") {
-      subfolders.push({ id: resolved.id, name: resolved.name });
-    } else {
-      const musicFile = toDriveMusicFile(raw);
-      if (musicFile) rootMusicFiles.push(musicFile);
-    }
-  }
-
-  const subfolderPieces = await Promise.all(
-    subfolders.map(async (folder): Promise<RepertoirePiece[]> => {
-      const escapedFolder = folder.id.replace(/'/g, "\\'");
-      const children = await driveListQuery(
-        `'${escapedFolder}' in parents and trashed = false`,
-        locals
-      );
-
-      const directFiles: DriveMusicFile[] = [];
-      const nestedFolders: { id: string; name: string }[] = [];
-
-      for (const child of children) {
-        const resolvedChild = resolveDriveItem(child);
-        if (resolvedChild.mimeType === "application/vnd.google-apps.folder") {
-          nestedFolders.push({ id: resolvedChild.id, name: resolvedChild.name });
-        } else {
-          const mf = toDriveMusicFile(child);
-          if (mf) directFiles.push(mf);
-        }
-      }
-
-      if (nestedFolders.length > 0) {
-        const nestedResults = await Promise.all(
-          nestedFolders.map(async (nf) => {
-            const escapedNested = nf.id.replace(/'/g, "\\'");
-            const nestedRaw = await driveListQuery(
-              `'${escapedNested}' in parents and trashed = false`,
-              locals
-            );
-            return {
-              folder: nf,
-              files: nestedRaw
-                .map((item) => toDriveMusicFile(item))
-                .filter((f): f is DriveMusicFile => f !== null),
-            };
-          })
-        );
-
-        if (directFiles.length === 0) {
-          const groupTitle =
-            totalRoots === 1 && rootMusicFiles.length === 0 ? folder.name : concertTitle;
-          const groupId =
-            totalRoots === 1 && rootMusicFiles.length === 0 ? folder.id : rootFolderId;
-          return nestedResults
-            .filter((nr) => nr.files.length > 0)
-            .map((nr) => ({
-              folderId: nr.folder.id,
-              title: nr.folder.name,
-              concertId: groupId,
-              concertTitle: groupTitle,
-              files: nr.files,
-            }));
-        }
-
-        for (const nr of nestedResults) {
-          for (const f of nr.files) {
-            directFiles.push({
-              ...f,
-              name: `${nr.folder.name} — ${f.name}`,
-            });
-          }
-        }
-      }
-
-      const treatSubfolderAsConcert =
-        totalRoots === 1 && rootMusicFiles.length === 0 && directFiles.length > 3;
-
-      return directFiles.length > 0
-        ? [
-            {
-              folderId: folder.id,
-              title: folder.name,
-              concertId: treatSubfolderAsConcert ? folder.id : rootFolderId,
-              concertTitle: treatSubfolderAsConcert ? folder.name : concertTitle,
-              files: directFiles,
-            },
-          ]
-        : [];
+  const subfolderPieces = await mapWithConcurrency(subfolders, DRIVE_CONCURRENCY_LIMIT, (folder) =>
+    scanSubfolder({
+      folder,
+      concertTitle,
+      rootFolderId,
+      singleRootWithoutFiles,
+      locals,
     })
   );
 
@@ -253,12 +309,41 @@ async function scanConcertRootFolder(
   return pieces;
 }
 
+async function attachExtraDirectorNotesDoc(
+  flat: RepertoirePiece[],
+  rawDocId: string,
+  locals?: App.Locals
+): Promise<void> {
+  const extraDocId = extractGoogleId(rawDocId);
+  if (!extraDocId || extraDocId === "DEMO" || extraDocId.startsWith("PASTE_")) return;
+  if (flat.some((p) => p.files.some((f) => f.id === extraDocId))) return;
+
+  try {
+    const meta = await getDriveFileMetadata(extraDocId, locals);
+    const docInfo = isSupportedDocItem(meta.mimeType, meta.name);
+    if (docInfo.isDoc && flat[0]) {
+      flat[0].files.unshift({
+        id: meta.id,
+        name: meta.name,
+        mimeType: meta.mimeType,
+        sizeBytes: meta.size,
+        isPdf: false,
+        isAudio: false,
+        isDoc: true,
+        canExportPdf: docInfo.canExportPdf || undefined,
+      });
+    }
+  } catch {
+    // Ignore invalid or unshared optional doc ID
+  }
+}
+
 export async function getRepertoire(locals?: App.Locals): Promise<RepertoirePiece[]> {
   const config = await getPortalConfig(locals);
   const targets = parseRepertoireFolderTargets(config);
 
-  if (!hasGoogleServiceAccount(locals) || targets.length === 0) {
-    if (import.meta.env.DEV) {
+  if (isSandboxSheetMode(locals) || !hasGoogleServiceAccount(locals) || targets.length === 0) {
+    if (isSandboxSheetMode(locals)) {
       return demoStore.repertoire.map((piece) => ({
         ...piece,
         files: piece.files.map((f) => ({ ...f })),
@@ -273,44 +358,21 @@ export async function getRepertoire(locals?: App.Locals): Promise<RepertoirePiec
     "music",
     300,
     async () => {
-      const groups = await Promise.all(
-        targets.map((target, idx) =>
-          scanConcertRootFolder(
-            target,
-            idx === 0 ? activeConcertTitle : `Concert Program ${idx + 1}`,
-            targets.length,
-            locals
-          )
+      const groups = await mapWithConcurrency(targets, DRIVE_CONCURRENCY_LIMIT, (target, idx) =>
+        scanConcertRootFolder(
+          target,
+          idx === 0 ? activeConcertTitle : `Concert Program ${idx + 1}`,
+          targets.length,
+          locals
         )
       );
       const flat = groups.flat();
 
-      const extraDocId = extractGoogleId(
-        config.Director_Notes_Doc_ID || config.Repertoire_Notes_Doc_ID || ""
+      await attachExtraDirectorNotesDoc(
+        flat,
+        config.Director_Notes_Doc_ID || config.Repertoire_Notes_Doc_ID || "",
+        locals
       );
-      if (extraDocId && extraDocId !== "DEMO" && !extraDocId.startsWith("PASTE_")) {
-        const alreadyPresent = flat.some((p) => p.files.some((f) => f.id === extraDocId));
-        if (!alreadyPresent) {
-          try {
-            const meta = await getDriveFileMetadata(extraDocId, locals);
-            const docInfo = isSupportedDocItem(meta.mimeType, meta.name);
-            if (docInfo.isDoc && flat[0]) {
-              flat[0].files.unshift({
-                id: meta.id,
-                name: meta.name,
-                mimeType: meta.mimeType,
-                sizeBytes: meta.size,
-                isPdf: false,
-                isAudio: false,
-                isDoc: true,
-                canExportPdf: docInfo.canExportPdf || undefined,
-              });
-            }
-          } catch {
-            // Ignore invalid or unshared optional doc ID
-          }
-        }
-      }
 
       return flat;
     },

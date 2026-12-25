@@ -28,106 +28,95 @@ const ALLOWED_TAGS = new Set([
   "div",
 ]);
 
-/**
- * Edge-safe, zero-dependency HTML sanitizer tailored for Google Docs HTML exports.
- * Strips <head>, <style>, <script>, <iframe>, event attributes, and unsafe URLs
- * while keeping clean semantic structure for `.handbook-prose`.
- */
-export function sanitizeHandbookHtml(rawHtml: string): string {
-  // Extract <body> content if full HTML document was exported by Google Docs
-  const bodyMatch = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(rawHtml);
-  let html = bodyMatch?.[1] ?? rawHtml;
+function escapeAttr(value: string): string {
+  return value
+    .replace(/&amp;/g, "&")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
 
-  // Remove dangerous or noisy container blocks completely including contents
-  html = html.replace(
-    /<(script|style|iframe|object|embed|form|svg|math|head|meta|link|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,
-    ""
-  );
-  html = html.replace(
-    /<(script|style|iframe|object|embed|form|meta|link|input|button)\b[^>]*\/?>/gi,
-    ""
-  );
+function isSafeHandbookHref(rawHref: string): boolean {
+  const href = rawHref.trim();
+  if (!href) return false;
+  // Block ASCII control characters (tabs, newlines, NUL) and backslashes
+  for (let i = 0; i < href.length; i += 1) {
+    const code = href.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return false;
+  }
+  if (href.includes("\\")) return false;
+  // Explicitly reject protocol-relative URLs (e.g. //evil.example)
+  if (href.startsWith("//")) return false;
 
-  // Remove HTML comments
-  html = html.replace(/<!--[\s\S]*?-->/g, "");
+  if (href.startsWith("#")) return true;
+  if (href.startsWith("/")) return !href.startsWith("//") && !href.startsWith("/\\");
+  return /^(https?:\/\/|mailto:|tel:)/i.test(href);
+}
 
-  // Sanitize remaining tags and attributes
-  html = html.replace(
-    /<\/?([a-zA-Z0-9-]+)([^>]*)>/g,
-    (fullMatch, rawTag: string, rawAttrs: string) => {
-      const tag = rawTag.toLowerCase();
-      if (!ALLOWED_TAGS.has(tag)) {
-        return "";
-      }
+function sanitizeAnchorTag(rawAttrs: string): string {
+  const hrefMatch = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(rawAttrs);
+  let href = (hrefMatch?.[1] ?? hrefMatch?.[2] ?? hrefMatch?.[3] ?? "").trim();
 
-      if (fullMatch.startsWith("</")) {
-        if (tag === "br" || tag === "hr") return "";
-        return `</${tag}>`;
-      }
-
-      if (tag === "br" || tag === "hr") {
-        return `<${tag} />`;
-      }
-
-      if (tag === "a") {
-        const hrefMatch = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(rawAttrs);
-        let href = (hrefMatch?.[1] ?? hrefMatch?.[2] ?? hrefMatch?.[3] ?? "").trim();
-
-        // Unwrap Google Docs redirect links (https://www.google.com/url?q=...)
-        try {
-          if (href.startsWith("https://www.google.com/url")) {
-            const parsed = new URL(href);
-            const target = parsed.searchParams.get("q");
-            if (target) href = target;
-          }
-        } catch {
-          // Keep original href
-        }
-
-        const safeHref = /^(https?:|mailto:|tel:|#|\/)/i.test(href) ? escapeAttr(href) : "#";
-        const externalAttrs = /^https?:/i.test(safeHref)
-          ? ' target="_blank" rel="noopener noreferrer"'
-          : "";
-        return `<a href="${safeHref}"${externalAttrs}>`;
-      }
-
-      if (tag === "td" || tag === "th") {
-        const colspanMatch = /\bcolspan\s*=\s*["']?(\d{1,2})["']?/i.exec(rawAttrs);
-        const rowspanMatch = /\browspan\s*=\s*["']?(\d{1,2})["']?/i.exec(rawAttrs);
-        const attrs = [
-          colspanMatch ? ` colspan="${colspanMatch[1]}"` : "",
-          rowspanMatch ? ` rowspan="${rowspanMatch[1]}"` : "",
-        ].join("");
-        return `<${tag}${attrs}>`;
-      }
-
-      // Convert Google Docs bold/italic inline spans into semantic tags where helpful, otherwise strip noisy inline styles
-      if (tag === "span") {
-        const styleMatch = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(rawAttrs);
-        const style = (styleMatch?.[1] ?? styleMatch?.[2] ?? "").toLowerCase();
-        const isBold = /font-weight\s*:\s*(700|800|900|bold)/.test(style);
-        const isItalic = /font-style\s*:\s*italic/.test(style);
-        if (isBold && isItalic) return '<span class="font-semibold italic">';
-        if (isBold) return '<span class="font-semibold">';
-        if (isItalic) return '<span class="italic">';
-        return "<span>";
-      }
-
-      return `<${tag}>`;
+  // Unwrap Google Docs redirect links (https://www.google.com/url?q=...)
+  if (href.startsWith("https://www.google.com/url")) {
+    try {
+      const target = new URL(href).searchParams.get("q");
+      if (target) href = target.trim();
+    } catch {
+      // Keep original href for validation below
     }
-  );
+  }
 
-  // Clean up empty paragraphs produced by Google Docs spacer lines
-  html = html.replace(/<p>\s*(<span>\s*<\/span>\s*)*<\/p>/gi, "");
+  const safeHref = isSafeHandbookHref(href) ? escapeAttr(href) : "#";
+  const externalAttrs = /^https?:\/\//i.test(safeHref)
+    ? ' target="_blank" rel="noopener noreferrer"'
+    : "";
+  return `<a href="${safeHref}"${externalAttrs}>`;
+}
 
-  // Auto-linkify bare https:// URLs in text nodes outside existing <a>...</a> anchors
+function sanitizeTableCellTag(tag: string, rawAttrs: string): string {
+  const colspanMatch = /\bcolspan\s*=\s*["']?(\d{1,2})["']?/i.exec(rawAttrs);
+  const rowspanMatch = /\browspan\s*=\s*["']?(\d{1,2})["']?/i.exec(rawAttrs);
+  const attrs = [
+    colspanMatch ? ` colspan="${colspanMatch[1]}"` : "",
+    rowspanMatch ? ` rowspan="${rowspanMatch[1]}"` : "",
+  ].join("");
+  return `<${tag}${attrs}>`;
+}
+
+function sanitizeSpanTag(rawAttrs: string): string {
+  const styleMatch = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(rawAttrs);
+  const style = (styleMatch?.[1] ?? styleMatch?.[2] ?? "").toLowerCase();
+  const isBold = /font-weight\s*:\s*(700|800|900|bold)/.test(style);
+  const isItalic = /font-style\s*:\s*italic/.test(style);
+  if (isBold && isItalic) return '<span class="font-semibold italic">';
+  if (isBold) return '<span class="font-semibold">';
+  if (isItalic) return '<span class="italic">';
+  return "<span>";
+}
+
+function sanitizeSingleTag(fullMatch: string, rawTag: string, rawAttrs: string): string {
+  const tag = rawTag.toLowerCase();
+  if (!ALLOWED_TAGS.has(tag)) return "";
+
+  if (fullMatch.startsWith("</")) {
+    return tag === "br" || tag === "hr" ? "" : `</${tag}>`;
+  }
+  if (tag === "br" || tag === "hr") return `<${tag} />`;
+  if (tag === "a") return sanitizeAnchorTag(rawAttrs);
+  if (tag === "td" || tag === "th") return sanitizeTableCellTag(tag, rawAttrs);
+  if (tag === "span") return sanitizeSpanTag(rawAttrs);
+  return `<${tag}>`;
+}
+
+function linkifyBareHttpsUrls(html: string): string {
   const anchorSplit = html.split(/(<a\b[^>]*>[\s\S]*?<\/a>)/gi);
-  html = anchorSplit
+  return anchorSplit
     .map((segment, idx) => {
-      if (idx % 2 === 1) return segment; // Already inside <a>...</a>
+      if (idx % 2 === 1) return segment;
       return segment.replace(/(<[^>]+>)|(\bhttps?:\/\/[^\s<")\]']+)/gi, (_m, tag, rawUrl) => {
         if (tag) return tag;
-        // Strip trailing punctuation like periods or commas from sentence-ending URLs
         const trailingMatch = /([.,;:!?]+)$/.exec(rawUrl);
         const suffix = trailingMatch?.[1] ?? "";
         const cleanUrl = suffix ? rawUrl.slice(0, -suffix.length) : rawUrl;
@@ -136,17 +125,30 @@ export function sanitizeHandbookHtml(rawHtml: string): string {
       });
     })
     .join("");
-
-  return html.trim();
 }
 
-function escapeAttr(value: string): string {
-  return value
-    .replace(/&amp;/g, "&")
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+/**
+ * Edge-safe, zero-dependency HTML sanitizer tailored for Google Docs HTML exports.
+ * Strips <head>, <style>, <script>, <iframe>, event attributes, and unsafe URLs
+ * (including protocol-relative `//` URLs) while keeping clean semantic structure for `.handbook-prose`.
+ */
+export function sanitizeHandbookHtml(rawHtml: string): string {
+  const bodyMatch = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(rawHtml);
+  let html = bodyMatch?.[1] ?? rawHtml;
+
+  html = html.replace(
+    /<(script|style|iframe|object|embed|form|svg|math|head|meta|link|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,
+    ""
+  );
+  html = html.replace(
+    /<(script|style|iframe|object|embed|form|meta|link|input|button)\b[^>]*\/?>/gi,
+    ""
+  );
+  html = html.replace(/<!--[\s\S]*?-->/g, "");
+  html = html.replace(/<\/?([a-zA-Z0-9-]+)([^>]*)>/g, sanitizeSingleTag);
+  html = html.replace(/<p>\s*(<span>\s*<\/span>\s*)*<\/p>/gi, "");
+
+  return linkifyBareHttpsUrls(html).trim();
 }
 
 /**
@@ -158,7 +160,7 @@ export function decodeBasicHtmlEntities(raw: string): string {
     .replace(/&#x3A;/gi, ":")
     .replace(/&#x3F;/gi, "?")
     .replace(/&#x3D;/gi, "=")
-    .replace(/&amp;/gi, "&")
+    .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&lt;/g, "<")

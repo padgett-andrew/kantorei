@@ -74,6 +74,9 @@ export async function upsertSeatingChart(params: {
     if (mode === "create" && idx >= 0) {
       throw new ConflictError(`A seating chart with ID "${normalized.id}" already exists.`);
     }
+    if (mode === "update" && idx === -1) {
+      throw new NotFoundError(`Seating chart with ID "${normalized.id}" not found.`);
+    }
     if (idx >= 0) {
       normalized.createdAt = demoStore.seatingCharts[idx]?.createdAt ?? normalized.createdAt;
       demoStore.seatingCharts[idx] = normalized;
@@ -85,7 +88,7 @@ export async function upsertSeatingChart(params: {
   }
 
   // Google Sheets live mode: only initialize a missing Seating_Charts tab on explicit missing-tab 400 error.
-  // Never catch ConflictError or transient read/write errors and overwrite existing Row 2 data.
+  // Never catch ConflictError, NotFoundError, or transient read/write errors and overwrite existing Row 2 data.
   let allRows: string[][];
   try {
     allRows = await readSheetValues("Seating_Charts!A1:I", locals);
@@ -106,6 +109,9 @@ export async function upsertSeatingChart(params: {
 
   if (mode === "create" && matchIdx >= 0) {
     throw new ConflictError(`A seating chart with ID "${normalized.id}" already exists.`);
+  }
+  if (mode === "update" && matchIdx === -1) {
+    throw new NotFoundError(`Seating chart with ID "${normalized.id}" not found.`);
   }
 
   const layoutJson = JSON.stringify(normalized.rows);

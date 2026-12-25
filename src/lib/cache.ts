@@ -360,6 +360,42 @@ export async function invalidateCacheTag(
   }
 }
 
+const ALL_STATIC_CACHE_TAGS: readonly CacheTag[] = [
+  "roster",
+  "schedule:gcal",
+  "schedule:sheet",
+  "absences",
+  "concerts",
+  "tickettailor_events",
+  "youtube_media",
+  "instagram_media",
+  "media",
+  "config",
+  "board",
+  "leadership",
+  "giving_tiers",
+  "music",
+  "seating_charts",
+  "handbook",
+  "strategic-plan",
+  "messages",
+];
+
+export async function invalidateAllCaches(
+  originOrLocals?: string | App.Locals
+): Promise<readonly CacheTag[]> {
+  clearMemoryCache();
+  const edgeCache = getEdgeCache();
+  if (edgeCache) {
+    await Promise.all(
+      ALL_STATIC_CACHE_TAGS.map((tag) =>
+        edgeCache.delete(buildCacheUrl(tag, originOrLocals)).catch(() => undefined)
+      )
+    );
+  }
+  return ALL_STATIC_CACHE_TAGS;
+}
+
 export function clearMemoryCache(): void {
   globalCacheGeneration += 1;
   keyGenerations.clear();

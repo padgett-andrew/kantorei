@@ -138,7 +138,8 @@ describe("Part D — Performance, Edge Polish, Operational Readiness & CMS Compl
         path.join(rootDir, "src/components/portal/mobile-nav/useBottomSheetSwipe.ts"),
         "utf8"
       );
-      expect(swipeSrc).toContain("@apadgett/design/swipe");
+      expect(swipeSrc).toContain("sheet-swipe");
+      expect(swipeSrc).not.toContain("@apadgett/design/swipe");
       expect(swipeSrc).toContain("handleTouchCancel");
       expect(swipeSrc).not.toContain('addEventListener("touchcancel", handleTouchEnd');
 
@@ -149,8 +150,8 @@ describe("Part D — Performance, Edge Polish, Operational Readiness & CMS Compl
       const mediaPageSrc = fs.readFileSync(path.join(rootDir, "src/pages/media.astro"), "utf8");
       expect(homeIgSrc).not.toContain("instagram.com/embed.js");
       expect(mediaPageSrc).not.toContain("instagram.com/embed.js");
-      expect(mediaPageSrc).toContain("text-pink-700");
-      expect(mediaPageSrc).not.toContain("text-pink-600");
+      expect(mediaPageSrc).not.toContain("text-pink-");
+      expect(mediaPageSrc).not.toContain("bg-pink-");
 
       const mediaGallerySrc = fs.readFileSync(
         path.join(rootDir, "src/components/public/MediaGallery.tsx"),

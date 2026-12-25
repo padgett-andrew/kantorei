@@ -1,6 +1,5 @@
 ---
 import PublicLayout from "../layouts/PublicLayout.astro";
-import NewsletterForm from "../components/public/NewsletterForm";
 import HomeHero from "../components/home/HomeHero.astro";
 import HomeSpotlight from "../components/home/HomeSpotlight.astro";
 import HomeIdentity from "../components/home/HomeIdentity.astro";
@@ -176,9 +175,7 @@ const visionStatement =
   config.Vision_Statement ||
   "Fascinatingly remarkable artistic expression, inviting deep meaning and belonging.";
 
-const heroVideoRaw = (
-  config.Hero_Video_URL || "https://www.youtube.com/watch?v=GIvF19VzNPE"
-).trim();
+const heroVideoRaw = (config.Hero_Video_URL || "").trim();
 const heroVideo = heroVideoRaw ? extractYouTubeEmbedUrl(heroVideoRaw) : null;
 const heroBgImage = config.Hero_Image_URL || "";
 const siteUrl = getSiteUrl(Astro.locals);
@@ -195,9 +192,8 @@ const homeOgImage =
 ---
 
 <PublicLayout
-  title={`${choirName} | Premier Twin Cities A Cappella Chamber Choir · Minneapolis & St. Paul, MN`}
+  title={`${choirName} | Twin Cities A Cappella Chamber Choir · Minneapolis & St. Paul, MN`}
   description={`${choirName} is one of Minnesota's premier a cappella chamber choirs, based in Minneapolis and Saint Paul (Twin Cities). Explore upcoming choral concerts, our beloved Advent & Christmas traditions, singer auditions, and recordings.`}
-  keywords="choral music twin cities, best choirs in the twin cities, chamber choir minneapolis, a cappella choir st paul, Christmas concerts twin cities, Advent with Kantorei, choir auditions twin cities, choral concerts minneapolis, kantorei minnesota, kantoreimn.org"
   ogImage={homeOgImage}
   structuredData={homeStructuredData}
 >
@@ -245,24 +241,6 @@ const homeOgImage =
     featuredMedia={featuredMedia}
     youtubeChannelUrl={config.YouTube_URL || "https://www.youtube.com/@kantoreiMN"}
   />
-
-  <!-- Friends of Kantorei Patron Community Banner -->
-  <section class="border-t border-zinc-200 bg-white py-14 sm:py-16">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6">
-      <NewsletterForm
-        client:visible
-        variant="banner"
-        source="Home_Page"
-        title={config.Home_Newsletter_Title ||
-          config.Newsletter_Headline ||
-          "Stay in Tune with Friends of Kantorei"}
-        description={config.Home_Newsletter_Description ||
-          config.Newsletter_Description ||
-          `Join our circle of patrons, alumni, and choral lovers. Get first access to concert tickets, conductor ${config.Conductor_Name || "our Artistic Director"}’s listening guides, and unreleased choral recordings.`}
-        buttonText={config.Newsletter_Button_Text || "Join Friends of Kantorei"}
-      />
-    </div>
-  </section>
 
   <!-- Tax-Deductible Patronage CTA -->
   <section class="border-t border-stone-200/80 bg-ivory-100/90 py-16">

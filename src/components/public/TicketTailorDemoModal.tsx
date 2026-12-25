@@ -54,7 +54,7 @@ export default function TicketTailorDemoModal() {
           {showPassInput && (
             <form
               onSubmit={unlockPass}
-              className="flex gap-2 rounded-xl border border-gold-300 bg-gold-50/50 p-3"
+              className="flex gap-2 rounded-xl border border-copper-300 bg-copper-50/50 p-3"
             >
               <input
                 type="text"

@@ -1,4 +1,4 @@
-import { Music2, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   buildConcertPrograms,
@@ -10,6 +10,7 @@ import type { DriveMusicFile, RepertoirePiece, Singer } from "../../types/portal
 import AudioPlayer, { type ActiveAudioState } from "./music/AudioPlayer";
 import DocMarkingsModal, { type ModalDocFileState } from "./music/DocMarkingsModal";
 import { filterConcertPrograms } from "./music/filterPrograms";
+import MusicEmptyState from "./music/MusicEmptyState";
 import PdfPreviewModal, { type PreviewPdfState } from "./music/PdfPreviewModal";
 import ProgramSection from "./music/ProgramSection";
 import VideoPlayer, { type ActiveVideoState } from "./music/VideoPlayer";
@@ -244,37 +245,43 @@ export default function MusicLibrary({ singer, pieces, initialDocs, repertoireDr
     <div className="space-y-8 pb-24">
       {/* Concert Program Switcher (shown only when multiple programs exist) */}
       {rawPrograms.length > 1 && (
-        <div className="scrollbar-none flex items-center gap-6 overflow-x-auto border-b border-stone-300/80">
-          <button
-            type="button"
-            onClick={() => setSelectedConcertId("all")}
-            className={`relative inline-flex min-h-[44px] shrink-0 cursor-pointer items-center pb-2 sm:pb-3 text-xs font-semibold uppercase tracking-[0.15em] transition ${
-              selectedConcertId === "all"
-                ? "text-navy-950 after:absolute after:right-0 after:bottom-0 after:left-0 after:h-[1.5px] after:bg-copper-500"
-                : "text-stone-500 hover:text-navy-950"
-            }`}
-          >
-            All Programs ({totalScoresAndTracks})
-          </button>
-          {rawPrograms.map((prog) => {
-            const fileCount = prog.pieces.reduce((s, p) => s + p.files.length, 0);
-            const active = selectedConcertId === prog.id;
-            return (
-              <button
-                key={prog.id}
-                type="button"
-                onClick={() => setSelectedConcertId(prog.id)}
-                className={`relative inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 pb-2 sm:pb-3 text-xs font-semibold uppercase tracking-[0.15em] transition ${
-                  active
-                    ? "text-navy-950 after:absolute after:right-0 after:bottom-0 after:left-0 after:h-[1.5px] after:bg-copper-500"
-                    : "text-stone-500 hover:text-navy-950"
-                }`}
-              >
-                <span>{prog.title}</span>
-                <span className="text-[10px] text-copper-600 tabular-nums">{fileCount}</span>
-              </button>
-            );
-          })}
+        <div className="relative">
+          <div className="scrollbar-none flex items-center gap-6 overflow-x-auto border-b border-stone-300/80 pr-8 sm:pr-0">
+            <button
+              type="button"
+              onClick={() => setSelectedConcertId("all")}
+              className={`relative inline-flex min-h-[44px] shrink-0 cursor-pointer items-center pb-2 sm:pb-3 text-xs font-semibold uppercase tracking-[0.15em] transition ${
+                selectedConcertId === "all"
+                  ? "text-navy-950 after:absolute after:right-0 after:bottom-0 after:left-0 after:h-[1.5px] after:bg-copper-500"
+                  : "text-stone-500 hover:text-navy-950"
+              }`}
+            >
+              All Programs ({totalScoresAndTracks})
+            </button>
+            {rawPrograms.map((prog) => {
+              const fileCount = prog.pieces.reduce((s, p) => s + p.files.length, 0);
+              const active = selectedConcertId === prog.id;
+              return (
+                <button
+                  key={prog.id}
+                  type="button"
+                  onClick={() => setSelectedConcertId(prog.id)}
+                  className={`relative inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 pb-2 sm:pb-3 text-xs font-semibold uppercase tracking-[0.15em] transition ${
+                    active
+                      ? "text-navy-950 after:absolute after:right-0 after:bottom-0 after:left-0 after:h-[1.5px] after:bg-copper-500"
+                      : "text-stone-500 hover:text-navy-950"
+                  }`}
+                >
+                  <span>{prog.title}</span>
+                  <span className="text-[10px] text-copper-600 tabular-nums">{fileCount}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#FAF7F2] to-transparent sm:hidden"
+          />
         </div>
       )}
 
@@ -348,54 +355,13 @@ export default function MusicLibrary({ singer, pieces, initialDocs, repertoireDr
 
       {/* Grouped Concert Program Sections */}
       {filteredPrograms.length === 0 ? (
-        <div className="border-y border-stone-200/90 py-14 text-center text-sm text-stone-500">
-          {search ? (
-            <div className="space-y-2">
-              <Music2 className="mx-auto h-6 w-6 text-stone-400" />
-              <p className="font-editorial text-xl font-semibold text-navy-950">
-                No repertoire matching &ldquo;{search}&rdquo;
-              </p>
-              <p className="text-xs text-stone-500">
-                Try searching for a different work, composer, or score edition.
-              </p>
-              <button
-                type="button"
-                onClick={() => setSearch("")}
-                className="mt-2 inline-flex min-h-[44px] sm:min-h-0 cursor-pointer items-center text-xs font-semibold uppercase tracking-[0.14em] text-copper-600 underline underline-offset-4 hover:text-navy-950"
-              >
-                Clear Search
-              </button>
-            </div>
-          ) : effectiveFilterMode === "my-part" ? (
-            <div className="space-y-2">
-              <p className="font-editorial text-xl font-semibold text-navy-950">
-                No dedicated {singer.voicePart} part files found.
-              </p>
-              <p className="text-xs text-stone-500">
-                Switch back to All Repertoire to view full SATB scores and tutti reference
-                recordings.
-              </p>
-              <button
-                type="button"
-                onClick={() => setFilterMode("all")}
-                className="mt-3 inline-flex min-h-[44px] sm:min-h-[36px] cursor-pointer items-center gap-1.5 rounded-sm bg-navy-950 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-white"
-              >
-                Show All Repertoire
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <Music2 className="mx-auto h-6 w-6 text-stone-400" />
-              <p className="font-editorial text-xl font-semibold text-navy-950">
-                No repertoire posted yet.
-              </p>
-              <p className="text-xs text-stone-500">
-                Scores and rehearsal tracks appear automatically once uploaded to the ensemble Drive
-                folder.
-              </p>
-            </div>
-          )}
-        </div>
+        <MusicEmptyState
+          search={search}
+          effectiveFilterMode={effectiveFilterMode}
+          voicePart={singer.voicePart}
+          onClearSearch={() => setSearch("")}
+          onShowAll={() => handleFilterModeChange("all")}
+        />
       ) : (
         <div className="space-y-14">
           {filteredPrograms.map((prog) => (

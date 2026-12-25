@@ -33,8 +33,8 @@ describeUiHygiene({
     { name: "White (#ffffff) on Navy 950 (#0d1826)", fg: "#ffffff", bg: "#0d1826" },
     { name: "Ivory 50 (#FAF7F2) on Navy 950 (#0d1826)", fg: "#FAF7F2", bg: "#0d1826" },
     { name: "White (#ffffff) on Navy 900 (#142438)", fg: "#ffffff", bg: "#142438" },
-    { name: "Gold 300 (#e8b291) on Navy 950 (#0d1826)", fg: "#e8b291", bg: "#0d1826" },
-    { name: "Gold 400 (#cb7b4b) on Navy 950 (#0d1826)", fg: "#cb7b4b", bg: "#0d1826" },
+    { name: "Copper 300 (#e8b291) on Navy 950 (#0d1826)", fg: "#e8b291", bg: "#0d1826" },
+    { name: "Copper 400 (#cb7b4b) on Navy 950 (#0d1826)", fg: "#cb7b4b", bg: "#0d1826" },
     // Primary button contrast (strict >= 4.5:1 AA — zero weakened 3.0 exceptions)
     { name: "White (#ffffff) on Copper 600 (#955029)", fg: "#ffffff", bg: "#955029" },
     { name: "White (#ffffff) on Copper 700 (#7c4120)", fg: "#ffffff", bg: "#7c4120" },
@@ -55,12 +55,13 @@ function walkSourceFiles(dir: string): string[] {
 }
 
 describe("Kantorei Palette Tokens, Native Dialog & Conversion Invariants", () => {
-  it("defines every referenced navy/gold/copper/ivory Tailwind token in src/styles/global.css @theme", () => {
+  it("defines every referenced navy/copper/ivory Tailwind token in src/styles/global.css @theme and forbids duplicate gold-* tokens", () => {
     const globalCss = fs.readFileSync(path.join(rootDir, "src/styles/global.css"), "utf8");
     const definedTokens = new Set<string>();
     for (const m of globalCss.matchAll(/--color-((?:navy|gold|copper|ivory)-\d+)\s*:/g)) {
       if (m[1]) definedTokens.add(m[1]);
     }
+    expect(globalCss).not.toContain("--color-gold-");
 
     const tokenRe =
       /\b(?:bg|text|border|ring|decoration|from|via|to|fill|stroke|outline|shadow)-((?:navy|gold|copper|ivory)-\d+)\b/g;
@@ -80,13 +81,19 @@ describe("Kantorei Palette Tokens, Native Dialog & Conversion Invariants", () =>
     expect(violations).toEqual([]);
   });
 
-  it("uses native <dialog> via src/components/ui/Dialog.tsx across modal dialogs", () => {
+  it("uses native <dialog> via src/components/ui/Dialog.tsx across modal dialogs and renders AuditionForm inline", () => {
     const dialogSrc = fs.readFileSync(path.join(rootDir, "src/components/ui/Dialog.tsx"), "utf8");
     expect(dialogSrc).toContain("<dialog");
     expect(dialogSrc).toContain("showModal()");
 
+    const auditionSrc = fs.readFileSync(
+      path.join(rootDir, "src/components/public/AuditionForm.tsx"),
+      "utf8"
+    );
+    expect(auditionSrc).not.toContain("Dialog");
+    expect(auditionSrc).not.toContain('role="dialog"');
+
     const migratedModals = [
-      "src/components/public/AuditionForm.tsx",
       "src/components/public/MediaGallery.tsx",
       "src/components/public/TicketTailorEmbed.tsx",
       "src/components/portal/CalendarSubscribeModal.tsx",

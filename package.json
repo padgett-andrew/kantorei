@@ -33,7 +33,7 @@
     "verify:mailerlite": "node scripts/verify-mailerlite.mjs",
     "verify:instagram": "node scripts/verify-instagram.mjs",
     "deploy:secrets": "node scripts/sync-cloudflare-secrets.mjs",
-    "cf:dry-run": "npm run build && npx --no-install wrangler deploy --dry-run",
+    "cf:dry-run": "npm run build && npx --no-install wrangler deploy --dry-run && npx --no-install wrangler --config wrangler.demo.jsonc deploy --dry-run",
     "verify:fast": "npm run lint && npm run typecheck && npm run check:standards && npm run check:dead-code && npm run check:deps && npm test",
     "verify": "npm run verify:fast && npm run cf:dry-run",
     "deploy": "npm run verify && npx --no-install wrangler deploy"
@@ -56,7 +56,7 @@
   },
   "devDependencies": {
     "@apadgett/design": "github:padgett-andrew/padgett-design#v1.7.0",
-    "@apadgett/standards": "github:padgett-andrew/workflows#v2.4.0",
+    "@apadgett/standards": "github:padgett-andrew/workflows#v2.5.0",
     "@astrojs/check": "^0.9.12",
     "@biomejs/biome": "^2.6.11",
     "@types/node": "^24.0.0",

@@ -1,0 +1,39 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kantorei-demo",
+  "main": "./dist/server/entry.mjs",
+  "no_bundle": true,
+  "rules": [
+    {
+      "type": "ESModule",
+      "globs": ["**/*.js", "**/*.mjs"]
+    }
+  ],
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "preview_urls": true,
+  "routes": [
+    {
+      "pattern": "demo.kantorei.apadgett.com",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist/client"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "ENVIRONMENT": "preview",
+    "PUBLIC_DEMO_MODE": "true",
+    "PUBLIC_SITE_URL": "https://demo.kantorei.apadgett.com"
+  },
+  "previews": {
+    "vars": {
+      "ENVIRONMENT": "preview",
+      "PUBLIC_DEMO_MODE": "true"
+    }
+  }
+}

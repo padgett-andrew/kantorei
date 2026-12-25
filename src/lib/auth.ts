@@ -8,7 +8,7 @@ import {
   type SingerStatus,
   type VoicePart,
 } from "../types/portal";
-import { getAuthSecret, isDevPreviewEnabled } from "./env";
+import { getAuthSecret, isDevPreviewEnabled, isPublicDemoMode } from "./env";
 import { getRoster } from "./providers/google/sheets-operations";
 
 export const SESSION_COOKIE = "kantorei_session";
@@ -18,6 +18,13 @@ export const OAUTH_VERIFIER_COOKIE = "kantorei_oauth_verifier";
 export const OAUTH_NEXT_COOKIE = "kantorei_oauth_next";
 export const DEV_ROLE_EMAIL_COOKIE = "kantorei_dev_email";
 export const DEV_SIGNOUT_COOKIE = "kantorei_dev_signed_out";
+export const DEMO_ROLE_EMAIL_COOKIE = "kantorei_demo_email";
+
+export const PUBLIC_DEMO_PERSONAS = [
+  { email: "director@example.com", label: "Artistic Director" },
+  { email: "elena.rostova@example.com", label: "Section Leader" },
+  { email: "claire.lindqvist@example.com", label: "Soprano 1" },
+] as const;
 
 function getSecretKey(locals?: App.Locals): Uint8Array {
   const raw = getAuthSecret(locals);
@@ -222,80 +229,118 @@ export function matchRosterEmail(rosterEmail: string, candidateEmail: string): b
   return rosterEmail.trim().toLowerCase() === candidateEmail.trim().toLowerCase();
 }
 
+async function resolvePublicDemoSinger(
+  cookies: AstroCookies,
+  locals?: App.Locals
+): Promise<{ singer: Singer | null; isDevPreview: boolean }> {
+  try {
+    const roster = await getRoster(locals);
+    const requestedEmail = cookies.get(DEMO_ROLE_EMAIL_COOKIE)?.value?.trim().toLowerCase();
+    const isDemoExample = (s: Singer) =>
+      canAccessPortal(s) && s.email.trim().toLowerCase().endsWith("@example.com");
+
+    const demoSinger =
+      (requestedEmail
+        ? roster.find((s) => isDemoExample(s) && matchRosterEmail(s.email, requestedEmail))
+        : undefined) ??
+      roster.find((s) => isDemoExample(s) && s.role === "Admin") ??
+      roster.find((s) => isDemoExample(s)) ??
+      null;
+
+    return { singer: demoSinger, isDevPreview: false };
+  } catch {
+    return { singer: null, isDevPreview: false };
+  }
+}
+
+function buildFallbackSessionSinger(
+  session: NonNullable<Awaited<ReturnType<typeof verifySessionToken>>>
+): Singer {
+  return {
+    email: session.email,
+    name: session.name || session.email.split("@")[0] || session.email,
+    voicePart: session.voicePart || "",
+    sectionGroup: session.sectionGroup || "",
+    role: session.role || "Singer",
+    phone: session.phone || "",
+    active: session.active ?? true,
+    status: session.status || "Active",
+    ...(session.picture ? { picture: session.picture, photoUrl: session.picture } : {}),
+  };
+}
+
+async function resolveSessionCookieSinger(
+  sessionToken: string,
+  locals?: App.Locals
+): Promise<{ singer: Singer | null; isDevPreview: boolean } | null> {
+  const session = await verifySessionToken(sessionToken, locals);
+  if (!session) return null;
+
+  try {
+    const roster = await getRoster(locals);
+    const match = roster.find((s) => matchRosterEmail(s.email, session.email));
+    if (match && canAccessPortal(match)) {
+      return {
+        singer: {
+          ...match,
+          ...(session.picture ? { picture: session.picture, photoUrl: session.picture } : {}),
+        },
+        isDevPreview: false,
+      };
+    }
+    // Explicitly inactive, revoked, or deleted from the Roster sheet — NEVER fall through to JWT claims
+    return { singer: null, isDevPreview: false };
+  } catch (rosterErr) {
+    console.warn(
+      `[Auth Resilience] Google Sheets roster unreachable for session ${session.email}. Serving verified session claims. Reason:`,
+      rosterErr instanceof Error ? rosterErr.message : rosterErr
+    );
+    const fallbackSinger = buildFallbackSessionSinger(session);
+    return canAccessPortal(fallbackSinger) ? { singer: fallbackSinger, isDevPreview: false } : null;
+  }
+}
+
+async function resolveDevPreviewSinger(
+  cookies: AstroCookies,
+  locals?: App.Locals
+): Promise<{ singer: Singer | null; isDevPreview: boolean } | null> {
+  if (cookies.get(DEV_SIGNOUT_COOKIE)?.value === "1") return null;
+  try {
+    const roster = await getRoster(locals);
+    const requestedDevEmail = cookies.get(DEV_ROLE_EMAIL_COOKIE)?.value?.trim().toLowerCase();
+    const devSinger =
+      (requestedDevEmail
+        ? roster.find((s) => matchRosterEmail(s.email, requestedDevEmail) && canAccessPortal(s))
+        : undefined) ??
+      roster.find((s) => s.role === "Admin" && s.active) ??
+      roster.find((s) => s.active) ??
+      null;
+
+    return devSinger ? { singer: devSinger, isDevPreview: true } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function resolveAuthenticatedSinger(
   cookies: AstroCookies,
   locals?: App.Locals
 ): Promise<{ singer: Singer | null; isDevPreview: boolean }> {
+  // Strictly isolated zero-PII public demo mode (only active when PUBLIC_DEMO_MODE="true" and zero live credentials exist)
+  if (isPublicDemoMode(locals)) {
+    return resolvePublicDemoSinger(cookies, locals);
+  }
+
   const sessionToken = cookies.get(SESSION_COOKIE)?.value;
   if (sessionToken) {
-    const session = await verifySessionToken(sessionToken, locals);
-    if (session) {
-      let rosterFetchSucceeded = false;
-      try {
-        const roster = await getRoster(locals);
-        rosterFetchSucceeded = true;
-        const match = roster.find((s) => matchRosterEmail(s.email, session.email));
-        if (match && canAccessPortal(match)) {
-          return {
-            singer: {
-              ...match,
-              ...(session.picture ? { picture: session.picture, photoUrl: session.picture } : {}),
-            },
-            isDevPreview: false,
-          };
-        }
-        // Explicitly inactive, revoked, or deleted from the Roster sheet — NEVER fall through to JWT claims
-        return { singer: null, isDevPreview: false };
-      } catch (rosterErr) {
-        if (rosterFetchSucceeded) {
-          return { singer: null, isDevPreview: false };
-        }
-        console.warn(
-          `[Auth Resilience] Google Sheets roster unreachable for session ${session.email}. Serving verified session claims. Reason:`,
-          rosterErr instanceof Error ? rosterErr.message : rosterErr
-        );
-
-        const fallbackSinger: Singer = {
-          email: session.email,
-          name: session.name || session.email.split("@")[0] || session.email,
-          voicePart: session.voicePart || "",
-          sectionGroup: session.sectionGroup || "",
-          role: session.role || "Singer",
-          phone: session.phone || "",
-          active: session.active ?? true,
-          status: session.status || "Active",
-          ...(session.picture ? { picture: session.picture, photoUrl: session.picture } : {}),
-        };
-
-        if (canAccessPortal(fallbackSinger)) {
-          return { singer: fallbackSinger, isDevPreview: false };
-        }
-      }
-    }
+    const resolved = await resolveSessionCookieSinger(sessionToken, locals);
+    if (resolved) return resolved;
   }
 
   // Strictly honored ONLY when import.meta.env.DEV === true && DEV_PREVIEW_BYPASS === 'true'
   if (isDevPreviewEnabled(locals)) {
-    const signedOut = cookies.get(DEV_SIGNOUT_COOKIE)?.value === "1";
-    if (!signedOut) {
-      try {
-        const roster = await getRoster(locals);
-        const requestedDevEmail = cookies.get(DEV_ROLE_EMAIL_COOKIE)?.value?.trim().toLowerCase();
-        const devSinger =
-          (requestedDevEmail
-            ? roster.find((s) => matchRosterEmail(s.email, requestedDevEmail) && canAccessPortal(s))
-            : undefined) ??
-          roster.find((s) => s.role === "Admin" && s.active) ??
-          roster.find((s) => s.active) ??
-          null;
-
-        if (devSinger) {
-          return { singer: devSinger, isDevPreview: true };
-        }
-      } catch {
-        // Dev preview roster error tolerance
-      }
-    }
+    const devResolved = await resolveDevPreviewSinger(cookies, locals);
+    if (devResolved) return devResolved;
   }
 
   return { singer: null, isDevPreview: false };

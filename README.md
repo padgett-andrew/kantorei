@@ -1,6 +1,6 @@
 # Kantorei — Public Website & Singer Portal
 
-A unified, zero-maintenance **Public Marketing Website + Authenticated Singer Portal** built for [Kantorei](https://kantorei.net) (501(c)(3) choral ensemble in Minnesota).
+A unified, zero-maintenance **Public Marketing Website + Authenticated Singer Portal** built for [Kantorei](https://kantoreimn.org) (501(c)(3) choral ensemble in Minnesota).
 
 Hosted on **Cloudflare Workers** (`Astro 7 + React 19 + Tailwind CSS v4`), powered entirely by a **Choir Google Sheet** and **Google Drive Shared Folder** with zero SQL/NoSQL databases to manage or pay for.
 
@@ -12,11 +12,11 @@ Hosted on **Cloudflare Workers** (`Astro 7 + React 19 + Tailwind CSS v4`), power
 | :--- | :--- | :--- |
 | **[`docs/admin-guide.md`](./docs/admin-guide.md)** | **Choir Board & Admins** | Non-technical operations manual for the Artistic Director, Music Librarian, Section Leaders, and Managing Director (managing the roster, uploading music, roll call attendance, snack claims, and ticketing). |
 | **[`docs/contingency-plan.md`](./docs/contingency-plan.md)** | **Board & Successors** | 3-tier bus-factor continuity plan, Squarespace + Singer Portal migration blueprints, account ownership audit, and repo decoupling checklist. |
-| **[`docs/production-handover.md`](./docs/production-handover.md)** | **Dev / Maintainers** | Step-by-step runbook for moving from staging (`*.workers.dev`) to Kantorei's official 501(c)(3) Cloudflare account at `kantorei.net`. |
+| **[`docs/production-handover.md`](./docs/production-handover.md)** | **Dev / Maintainers** | Step-by-step runbook for moving from staging (`*.workers.dev`) to Kantorei's official 501(c)(3) Cloudflare account at `kantoreimn.org`. |
 | **[`ARCHITECTURE.md`](./ARCHITECTURE.md)** | **Engineers & Agents** | Top-level module map, layer dependency rules, and ADR index. |
 | **[`docs/architecture.md`](./docs/architecture.md)** | **Engineers** | Subsystems, Web Crypto auth flows, Drive IDOR protection, caching, and primary-key safe sheet writes. |
 | **[`docs/sheets-schema.md`](./docs/sheets-schema.md)** | **Engineers & Admins** | Canonical Choir Google Sheet tab & column specifications and dynamic `{Token}` interpolation. |
-| **[`docs/seo-and-ops.md`](./docs/seo-and-ops.md)** | **Engineers** | Environment tiers, operational CLI scripts, CI/CD, and `kantorei.net` SEO entity disambiguation. |
+| **[`docs/seo-and-ops.md`](./docs/seo-and-ops.md)** | **Engineers** | Environment tiers, operational CLI scripts, CI/CD, and `kantoreimn.org` SEO entity disambiguation. |
 
 ---
 
@@ -100,7 +100,7 @@ npm run deploy           # Runs full npm run verify + Cloudflare Workers deploym
 │   ├── seo-and-ops.md          # Environment policy, CLI tools, CI/CD & SEO architecture
 │   ├── adr/                    # Architecture Decision Records
 │   ├── admin-guide.md          # Non-technical Choir Board & Operations Manual
-│   └── production-handover.md  # Production go-live runbook for kantorei.net
+│   └── production-handover.md  # Production go-live runbook for kantoreimn.org
 ├── scripts/                    # Env doctor, sheet provisioner, backup & secret sync CLIs
 ├── src/
 │   ├── middleware.ts           # Route guard, singer hydration, CSRF defense & security headers

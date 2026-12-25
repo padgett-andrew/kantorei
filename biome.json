@@ -24,7 +24,6 @@
     },
     {
       "includes": [
-        "scripts/init-sheets.mjs",
         "src/components/common/AddToCalendarButton.tsx",
         "src/components/common/LocationDirectionsButton.tsx",
         "src/components/portal/AbsenceManager.tsx",
@@ -45,10 +44,7 @@
         "src/components/portal/seating/useSeatingEditor.ts",
         "src/components/portal/SnackBoard.tsx",
         "src/components/portal/UserProfileMenu.tsx",
-        "src/components/public/AuditionForm.tsx",
         "src/components/public/TicketTailorEmbed.tsx",
-        "src/pages/api/health.ts",
-        "src/pages/api/music/\\[fileId\\].ts",
         "src/pages/api/webhooks/tickettailor.ts"
       ],
       "linter": {
@@ -61,7 +57,6 @@
     },
     {
       "includes": [
-        "scripts/init-sheets.mjs",
         "src/components/common/AddToCalendarButton.tsx",
         "src/components/common/LocationDirectionsButton.tsx",
         "src/components/portal/absences/AbsenceFormCard.tsx",
@@ -81,7 +76,6 @@
         "src/components/portal/seating/useSeatingDragAndDrop.ts",
         "src/components/portal/SnackBoard.tsx",
         "src/components/public/TicketTailorEmbed.tsx",
-        "src/lib/auth.ts",
         "src/lib/cache.ts",
         "src/lib/domain/dates-concerts.ts",
         "src/lib/domain/dates-parser.ts",
@@ -89,21 +83,17 @@
         "src/lib/domain/program-doc-parser.ts",
         "src/lib/domain/program-matching.ts",
         "src/lib/domain/program.ts",
-        "src/lib/domain/sanitize.ts",
         "src/lib/domain/seo.ts",
         "src/lib/domain/tickettailor-merge.ts",
         "src/lib/domain/youtube.ts",
         "src/lib/providers/google/drive-authz.ts",
-        "src/lib/providers/google/drive-repertoire.ts",
         "src/lib/providers/google/mutations-attendance.ts",
         "src/lib/providers/google/mutations-roster-schedule.ts",
         "src/lib/providers/google/mutations-seating-bulletin.ts",
         "src/lib/providers/mailerlite.ts",
         "src/lib/providers/media.ts",
         "src/lib/providers/tickettailor/tickettailor-urls.ts",
-        "src/middleware.ts",
         "src/pages/api/absences.ts",
-        "src/pages/api/music/\\[fileId\\].ts",
         "src/pages/api/webhooks/incoming-email.ts",
         "src/pages/api/webhooks/tickettailor.ts",
         "src/types/portal.ts"

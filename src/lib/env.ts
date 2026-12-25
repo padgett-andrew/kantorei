@@ -10,6 +10,7 @@ export type EnvironmentMode = z.infer<typeof EnvironmentModeSchema>;
 const EnvSchema = z.object({
   ENVIRONMENT: EnvironmentModeSchema.optional(),
   PUBLIC_SITE_URL: z.string().optional(),
+  PUBLIC_DEMO_MODE: z.enum(["true", "false"]).or(z.literal("")).optional(),
   AUTH_SECRET: z.string().min(32, "AUTH_SECRET must be at least 32 characters").optional(),
   DEV_PREVIEW_BYPASS: z.enum(["true", "false"]).or(z.literal("")).optional(),
 
@@ -50,6 +51,7 @@ const KNOWN_ENV_KEYS = [
   "AUTH_SECRET",
   "DEV_PREVIEW_BYPASS",
   "ENVIRONMENT",
+  "PUBLIC_DEMO_MODE",
   "PUBLIC_SITE_URL",
   "GOOGLE_OAUTH_CLIENT_ID",
   "GOOGLE_OAUTH_CLIENT_SECRET",
@@ -79,7 +81,50 @@ const KNOWN_ENV_KEYS = [
 
 export type KnownEnvKey = (typeof KNOWN_ENV_KEYS)[number] | (string & {});
 
+/**
+ * Live credential/ID bindings strictly forbidden whenever `PUBLIC_DEMO_MODE === "true"`.
+ * If any of these keys has a non-empty value while public demo mode is enabled,
+ * the fail-closed boot guard refuses ALL requests with HTTP 503.
+ */
+export const DEMO_FORBIDDEN_LIVE_CREDENTIALS = [
+  "GOOGLE_SHEET_ID",
+  "GOOGLE_MASTER_SHEET_ID",
+  "GOOGLE_SERVICE_ACCOUNT_EMAIL",
+  "GOOGLE_PRIVATE_KEY",
+  "RESEND_API_KEY",
+  "MAILCHIMP_API_KEY",
+  "MAILERLITE_API_KEY",
+  "INSTAGRAM_ACCESS_TOKEN",
+] as const;
+
 export const DEV_AUTH_SECRET_FALLBACK = "kantorei-dev-fallback-secret-key-32chars";
+const PUBLIC_DEMO_AUTH_SECRET_FALLBACK = "kantorei-public-demo-ephemeral-secret-32c";
+
+function readRawEnvSingle(key: string, locals?: App.Locals): string {
+  const localVal = locals?.env?.[key];
+  if (typeof localVal === "string" && localVal.length > 0) {
+    return localVal;
+  }
+
+  const cfVal = (workerEnv as Record<string, unknown> | undefined)?.[key];
+  if (typeof cfVal === "string" && cfVal.length > 0) {
+    return cfVal;
+  }
+
+  const metaEnv = (import.meta as unknown as { env?: Record<string, unknown> }).env;
+  const metaVal = metaEnv?.[key];
+  if (typeof metaVal === "string" && metaVal.length > 0) {
+    return metaVal;
+  }
+
+  const nodeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+    ?.env;
+  if (nodeEnv?.[key]) {
+    return nodeEnv[key] as string;
+  }
+
+  return "";
+}
 
 /**
  * Reads an environment variable seamlessly across per-request test overrides (`locals.env`),
@@ -87,44 +132,64 @@ export const DEV_AUTH_SECRET_FALLBACK = "kantorei-dev-fallback-secret-key-32char
  * and Node `process.env`.
  */
 export function getEnv(key: KnownEnvKey, locals?: App.Locals): string {
-  function readSingle(k: string): string {
-    const localVal = locals?.env?.[k];
-    if (typeof localVal === "string" && localVal.length > 0) {
-      return localVal;
-    }
-
-    const cfVal = (workerEnv as Record<string, unknown> | undefined)?.[k];
-    if (typeof cfVal === "string" && cfVal.length > 0) {
-      return cfVal;
-    }
-
-    const metaEnv = (import.meta as unknown as { env?: Record<string, unknown> }).env;
-    const metaVal = metaEnv?.[k];
-    if (typeof metaVal === "string" && metaVal.length > 0) {
-      return metaVal;
-    }
-
-    const nodeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } })
-      .process?.env;
-    if (nodeEnv?.[k]) {
-      return nodeEnv[k] as string;
-    }
-
-    return "";
-  }
-
-  const primary = readSingle(key);
+  const primary = readRawEnvSingle(key, locals);
   if (primary) return primary;
 
   // Seamless fallback between modern GOOGLE_SHEET_ID and legacy GOOGLE_MASTER_SHEET_ID
   if (key === "GOOGLE_SHEET_ID") {
-    return readSingle("GOOGLE_MASTER_SHEET_ID");
+    return readRawEnvSingle("GOOGLE_MASTER_SHEET_ID", locals);
   }
   if (key === "GOOGLE_MASTER_SHEET_ID") {
-    return readSingle("GOOGLE_SHEET_ID");
+    return readRawEnvSingle("GOOGLE_SHEET_ID", locals);
   }
 
   return "";
+}
+
+/**
+ * Returns true when `PUBLIC_DEMO_MODE` is explicitly configured as `"true"`.
+ */
+function isPublicDemoRequested(locals?: App.Locals): boolean {
+  return getEnv("PUBLIC_DEMO_MODE", locals).trim().toLowerCase() === "true";
+}
+
+/**
+ * Lists any forbidden live credentials bound in the current runtime environment.
+ * Used by the fail-closed boot guard to prevent live choir data from ever being exposed
+ * under `PUBLIC_DEMO_MODE="true"`.
+ */
+function getPublicDemoBoundCredentials(locals?: App.Locals): string[] {
+  const bound: string[] = [];
+  for (const key of DEMO_FORBIDDEN_LIVE_CREDENTIALS) {
+    if (readRawEnvSingle(key, locals).trim().length > 0) {
+      bound.push(key);
+    }
+  }
+  return bound;
+}
+
+/**
+ * Fail-closed boot isolation check for `PUBLIC_DEMO_MODE="true"`.
+ * Returns `{ ok: false, boundKeys }` if public demo mode is enabled alongside ANY live credential.
+ */
+export function assertPublicDemoIsolation(
+  locals?: App.Locals
+): { ok: true } | { ok: false; boundKeys: string[] } {
+  if (!isPublicDemoRequested(locals)) {
+    return { ok: true };
+  }
+  const boundKeys = getPublicDemoBoundCredentials(locals);
+  if (boundKeys.length > 0) {
+    return { ok: false, boundKeys };
+  }
+  return { ok: true };
+}
+
+/**
+ * Returns true ONLY when `PUBLIC_DEMO_MODE === "true"` AND zero live credentials are bound.
+ */
+export function isPublicDemoMode(locals?: App.Locals): boolean {
+  return isPublicDemoRequested(locals) && getPublicDemoBoundCredentials(locals).length === 0;
 }
 
 /**
@@ -159,6 +224,9 @@ export function getAuthSecret(locals?: App.Locals): string {
     raw.length < 32;
 
   if (isInsecure) {
+    if (isPublicDemoMode(locals)) {
+      return PUBLIC_DEMO_AUTH_SECRET_FALLBACK;
+    }
     if (mode === "production") {
       console.error(
         "[CRITICAL SECURITY VIOLATION] Insecure or missing AUTH_SECRET in production. Ensure a 32+ byte secret generated via `openssl rand -base64 32` is bound in Cloudflare."
@@ -199,10 +267,12 @@ export function hasGoogleServiceAccount(locals?: App.Locals): boolean {
 }
 
 export function isSandboxSheetMode(locals?: App.Locals): boolean {
-  // CRITICAL INVARIANT: Mock sandbox data (demoStore with sample singers and schedules)
-  // is strictly locked to local Vite development (import.meta.env.DEV === true).
-  // In any deployed environment (staging / workers.dev or production / kantorei.net),
-  // mock fallback is strictly prohibited.
+  // Dedicated zero-PII Public Demo deployment (strictly fail-closed against any live credentials)
+  if (isPublicDemoMode(locals)) {
+    return true;
+  }
+  // CRITICAL INVARIANT: Outside an isolated PUBLIC_DEMO_MODE deployment, mock sandbox data
+  // (demoStore with sample singers and schedules) is strictly locked to local Vite development.
   if (import.meta.env.DEV !== true) {
     return false;
   }

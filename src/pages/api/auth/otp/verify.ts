@@ -23,19 +23,40 @@ const VerifySchema = z.object({
     .regex(/^\d{6}$/, "Enter the 6-digit code."),
 });
 
-export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
-  try {
-    const body = await request.json();
-    const parsed = VerifySchema.safeParse(body);
-    if (!parsed.success) {
-      return new Response(
-        JSON.stringify({ error: parsed.error.issues[0]?.message ?? "Invalid code format." }),
-        { status: 400, headers: { "Content-Type": "application/json" } }
-      );
-    }
+const OTP_TIMING_FLOOR_MS = 250;
 
+async function padOtpTiming(startedAt: number): Promise<void> {
+  if (import.meta.env.MODE === "test") return;
+  const remaining = OTP_TIMING_FLOOR_MS - (Date.now() - startedAt);
+  if (remaining > 0) {
+    await new Promise((resolve) => setTimeout(resolve, remaining));
+  }
+}
+
+export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
+  const startedAt = Date.now();
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid JSON request body." }), {
+      status: 400,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  const parsed = VerifySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return new Response(
+      JSON.stringify({ error: parsed.error.issues[0]?.message ?? "Invalid code format." }),
+      { status: 400, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
+  try {
     const challengeToken = cookies.get(OTP_CHALLENGE_COOKIE)?.value;
     if (!challengeToken) {
+      await padOtpTiming(startedAt);
       return new Response(
         JSON.stringify({
           error: "Code expired or not requested in this browser. Please request a new code.",
@@ -54,6 +75,7 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
 
     if (jti && (await isOtpChallengeBlocked(jti, locals))) {
       cookies.delete(OTP_CHALLENGE_COOKIE, { path: "/" });
+      await padOtpTiming(startedAt);
       return new Response(
         JSON.stringify({
           error: "Too many incorrect attempts or code already used. Please request a new code.",
@@ -67,6 +89,7 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
         const { locked } = await recordOtpVerificationFailure(jti, locals);
         if (locked) {
           cookies.delete(OTP_CHALLENGE_COOKIE, { path: "/" });
+          await padOtpTiming(startedAt);
           return new Response(
             JSON.stringify({
               error: "Too many incorrect attempts. Please request a new login code.",
@@ -75,6 +98,7 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
           );
         }
       }
+      await padOtpTiming(startedAt);
       return new Response(JSON.stringify({ error: "Incorrect or expired 6-digit code." }), {
         status: 401,
         headers: { "Content-Type": "application/json" },
@@ -86,6 +110,7 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
       (s) => matchRosterEmail(s.email, normalizedEmail) && canAccessPortal(s)
     );
     if (!singer) {
+      await padOtpTiming(startedAt);
       return new Response(
         JSON.stringify({ error: "Your email is not currently marked Active on the choir roster." }),
         { status: 403, headers: { "Content-Type": "application/json" } }
@@ -99,12 +124,14 @@ export const POST: APIRoute = async ({ request, url, cookies, locals }) => {
     const sessionJwt = await createSessionToken(singer, locals);
     setSessionCookie(cookies, sessionJwt, url);
 
+    await padOtpTiming(startedAt);
     return new Response(JSON.stringify({ ok: true, redirectTo: "/portal" }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
   } catch (err) {
     console.error("[OTP Verify Error]", err);
+    await padOtpTiming(startedAt);
     return new Response(JSON.stringify({ error: "Verification failed." }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
